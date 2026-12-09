@@ -54,7 +54,7 @@ Versões testadas: Python 3.11.18, highway-env 1.12.2, gymnasium 1.4.0, metadriv
 
 Organização: `ex*.py` (um por item), módulos compartilhados (`fsm.py`, `agente_md.py`, `md_utils.py`, `tp1_lane.py`, `tp3_componentes.py`, `lidar_sim.py`, `hw_config.py`, `common.py`), `outputs/` (figuras, vídeos, CSV), `logs/` (terminal), `models/` (modelos SB3 e BC), `data/` (demonstrações do especialista), `ex1b.ipynb` e `ex4b_arquitetura_L4.md`.
 
-**Leitura sem instalar nada:** `relatorio.html`, `ex4b_arquitetura_L4.html` e `ex1b.html` abrem no navegador com todas as figuras (gerados por `python gerar_relatorio_html.py`). Por causa do limite de 20 MB do Moodle, alguns arquivos do ZIP foram recomprimidos ou ficaram só no GitHub (ver o fim do relatório).
+**Leitura sem instalar nada:** `relatorio.html`, `ex4b_arquitetura_L4.html` e `ex1b.html` abrem no navegador com todas as figuras (gerados por `python gerar_relatorio_html.py`). Por causa do limite de 20 MB do Moodle, alguns arquivos do ZIP foram recomprimidos ou ficaram só no GitHub (ver o fim do relatório); o ZIP é gerado a partir desta pasta por `python gerar_zip_moodle.py`.
 
 ### 0.4 Observações que valem para todo o AT
 

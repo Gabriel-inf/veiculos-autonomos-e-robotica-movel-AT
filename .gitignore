@@ -3,3 +3,6 @@ __pycache__/
 .ipynb_checkpoints/
 # pesos do YOLOv8n: o ultralytics baixa automaticamente na primeira execução
 yolov8n.pt
+# só locais: anotações de progresso e o ZIP do Moodle (gerado por gerar_zip_moodle.py)
+ESTADO_AT.md
+*.ZIP
