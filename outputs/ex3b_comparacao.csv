@@ -1,0 +1,6 @@
+agente,recompensa_media,recompensa_desvio,taxa_colisoes_pct,velocidade_media_kmh,tempo_treino_min,dados,complexidade
+"Behavioral Cloning (TP3 Q3, reimplementado)",16.459,8.158,40.0,85.13,0.79,8812 demos,"baixa: aprendizado supervisionado (~60 linhas), 3 hiperparâmetros; exige especialista + dados rotulados"
+"RL - DQN (final, Ex. 3A)",27.535,1.519,0.0,100.22,24.35,100 000 steps,"alta: simulador + recompensa bem projetada, ~10 hiperparâmetros sensíveis, 100k interações"
+"BC -> RL (PPO fine-tuning, final)",20.519,6.147,30.0,86.14,8.46,8812 demos + 50000 steps,alta: BC + RL + transferência de pesos + pré-treino do crítico
+"BC -> RL (PPO fine-tuning, melhor checkpoint)",19.282,7.248,35.0,86.04,8.46,idem,alta: BC + RL + transferência de pesos + pré-treino do crítico
+Especialista por regras (demonstrador),23.19,1.201,0.0,80.21,0.0,-,"média: regras escritas à mão (FSM), precisa do estado privilegiado do simulador"

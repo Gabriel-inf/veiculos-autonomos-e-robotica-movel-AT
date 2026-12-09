@@ -1,0 +1,1045 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>AT – DR4 Sistemas Robóticos: níveis SAE, agente modular, SLAM, RL × BC e arquitetura L4</title><style>
+body { font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif; max-width: 1150px; margin: 2em auto;
+       padding: 0 1.5em; line-height: 1.55; color: #1f2328; }
+h1 { border-bottom: 2px solid #d0d7de; padding-bottom: .3em; }
+h2 { border-bottom: 1px solid #d0d7de; padding-bottom: .25em; margin-top: 2em; }
+table { border-collapse: collapse; margin: 1em 0; font-size: .92em; display: block; overflow-x: auto; }
+th, td { border: 1px solid #d0d7de; padding: 5px 9px; }
+th { background: #f6f8fa; }
+tr:nth-child(even) td { background: #fafbfc; }
+img { max-width: 100%; border: 1px solid #e5e7eb; margin: .6em 0; }
+code { background: #f3f4f6; padding: .1em .35em; border-radius: 4px; font-size: .9em; }
+pre { background: #f6f8fa; padding: 1em; overflow-x: auto; border-radius: 6px; }
+pre code { background: none; padding: 0; }
+blockquote { border-left: 4px solid #d0d7de; margin: 0; padding-left: 1em; color: #57606a; }
+</style></head><body>
+<h1>AT – DR4 Sistemas Robóticos: níveis SAE, agente modular, SLAM, RL × BC e arquitetura L4</h1>
+<p>Autor: Gabriel Cruz. Todos os números deste relatório foram copiados dos logs em <code>logs/</code> e dos CSV/JSON em <code>outputs/</code>. Cada script grava em <code>logs/&lt;script&gt;.txt</code> tudo o que imprime no terminal (classe <code>Tee</code> de <code>common.py</code>), e esses arquivos são as evidências de terminal.</p>
+<h2>0. Ambiente, instalação e execução</h2>
+<h3>0.1 Máquinas usadas</h3>
+<p>O AT foi feito em duas máquinas, ambas com <strong>PyTorch em CPU</strong> (as GPUs não foram usadas, para os tempos serem comparáveis com os TPs):</p>
+<table>
+<thead>
+<tr>
+  <th>Máquina</th>
+  <th>Hardware</th>
+  <th>Exercícios executados</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>Notebook (Windows 11)</td>
+  <td>Intel Core i5-12450HX, RTX 3050 6 GB (não usada)</td>
+  <td>1A, 2A, 2B, 3A</td>
+</tr>
+<tr>
+  <td>Desktop (Ubuntu 26.04)</td>
+  <td>AMD Ryzen 5 3600XT (6 núcleos/12 threads), 15 GB, GTX 1660 (não usada)</td>
+  <td>1B, 3B, 4A</td>
+</tr>
+</tbody>
+</table>
+<p>Os resultados de <strong>lógica</strong> (transições da FSM, drift, erro do SLAM, recompensas, colisões) não dependem da máquina. Os resultados de <strong>tempo</strong> (latência, FPS, minutos de treino) dependem dela, por isso cada tabela de tempo diz onde foi medida. O treino do Ex. 3A (notebook) gerou os modelos em <code>models/ex3a_*</code>, que o Ex. 3B (desktop) carregou sem retreinar.</p>
+<h3>0.2 Instalação</h3>
+<p>O MetaDrive 0.4.x só publica <em>wheels</em> até o Python 3.11, então todo o AT roda num ambiente Python 3.11 (o mesmo para os três simuladores):</p>
+<pre><code class="language-bash"># 1) uv (gerenciador de ambientes/pacotes) e Python 3.11
+pip install uv                      # ou: curl -LsSf https://astral.sh/uv/install.sh | sh
+uv venv --python 3.11 ~/.venvs/dr4at
+source ~/.venvs/dr4at/bin/activate  # Windows: ~\.venvs\dr4at\Scripts\activate
+
+# 2) PyTorch em CPU (antes do resto, para o ultralytics não puxar a versão CUDA)
+uv pip install torch==2.15.0 torchvision==0.29.2 --index-url https://download.pytorch.org/whl/cpu
+
+# 3) highway-env, MetaDrive, Stable Baselines3 e o resto
+uv pip install -r requirements.txt
+
+# 4) testes rápidos dos três ambientes
+python -c &quot;import gymnasium as gym, highway_env; e=gym.make('highway-v0'); e.reset(); print('highway-env ok')&quot;
+python -c &quot;from metadrive.envs.metadrive_env import MetaDriveEnv; e=MetaDriveEnv(); e.reset(); e.close(); print('MetaDrive ok')&quot;   # baixa os assets na 1ª vez
+python -c &quot;import stable_baselines3; print('SB3', stable_baselines3.__version__)&quot;
+</code></pre>
+<p>Versões testadas: Python 3.11.18, highway-env 1.12.2, gymnasium 1.4.0, metadrive-simulator 0.4.3 (panda3d 1.10.13), stable-baselines3 2.9.2, torch 2.15.0+cpu, ultralytics 8.4.231, open3d 0.20.0, OpenCV 5.1, numpy 2.4.6. No Windows, use <code>set PYTHONUTF8=1</code> (PowerShell: <code>$env:PYTHONUTF8 = &quot;1&quot;</code>) para os acentos do terminal.</p>
+<h3>0.3 Execução (sempre de dentro da pasta <code>at/</code>)</h3>
+<table>
+<thead>
+<tr>
+  <th>Script</th>
+  <th>O que faz</th>
+  <th>Tempo</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td><code>python ex1a.py</code></td>
+  <td>FSM L2 × L3 no highway-env, 500 steps cada + 5 sementes extras; Gantt, vídeos e log de transições (<code>--show</code> abre a janela)</td>
+  <td>~1 min</td>
+</tr>
+<tr>
+  <td><code>python ex1b.py</code></td>
+  <td>agente modular no MetaDrive, 3 episódios × 300 steps, latência por módulo (<code>--render</code> abre a janela 3D)</td>
+  <td>~2,5 min</td>
+</tr>
+<tr>
+  <td><code>python gerar_ex1b_notebook.py</code></td>
+  <td>gera e executa o <code>ex1b.ipynb</code> (diagrama de blocos, tabelas, gargalo) a partir das saídas do <code>ex1b.py</code></td>
+  <td>~30 s</td>
+</tr>
+<tr>
+  <td><code>python ex2a.py</code></td>
+  <td>LiDAR 2D simulado + ICP (numpy e open3d), mapa acumulado e drift</td>
+  <td>~10 s</td>
+</tr>
+<tr>
+  <td><code>python ex2b.py</code></td>
+  <td>EKF-SLAM com cantos sobre os scans do <code>ex2a.py</code></td>
+  <td>~10 s</td>
+</tr>
+<tr>
+  <td><code>python ex3a.py</code></td>
+  <td>treina PPO e DQN (100 000 steps cada) e avalia em 20 episódios (<code>--so-avaliar</code> reaproveita os modelos)</td>
+  <td>~45 min</td>
+</tr>
+<tr>
+  <td><code>python ex3b.py</code></td>
+  <td>coleta demonstrações, treina o BC, compara com o melhor RL e faz o fine-tuning BC → PPO (50 000 steps)</td>
+  <td>~13 min</td>
+</tr>
+<tr>
+  <td><code>python ex4a.py</code></td>
+  <td>agente final, 5 episódios × 500 steps com pedestres; ep. 1 com janela 3D e vídeo de tela (<code>--sem-janela</code> roda tudo sem janela)</td>
+  <td>~6 min</td>
+</tr>
+</tbody>
+</table>
+<p>Organização: <code>ex*.py</code> (um por item), módulos compartilhados (<code>fsm.py</code>, <code>agente_md.py</code>, <code>md_utils.py</code>, <code>tp1_lane.py</code>, <code>tp3_componentes.py</code>, <code>lidar_sim.py</code>, <code>hw_config.py</code>, <code>common.py</code>), <code>outputs/</code> (figuras, vídeos, CSV), <code>logs/</code> (terminal), <code>models/</code> (modelos SB3 e BC), <code>data/</code> (demonstrações do especialista), <code>ex1b.ipynb</code> e <code>ex4b_arquitetura_L4.md</code>.</p>
+<p><strong>Leitura sem instalar nada:</strong> <code>relatorio.html</code>, <code>ex4b_arquitetura_L4.html</code> e <code>ex1b.html</code> abrem no navegador com todas as figuras (gerados por <code>python gerar_relatorio_html.py</code>). Por causa do limite de 20 MB do Moodle, alguns arquivos do ZIP foram recomprimidos ou ficaram só no GitHub (ver o fim do relatório).</p>
+<h3>0.4 Observações que valem para todo o AT</h3>
+<ul>
+<li><strong>Componentes do TP3.</strong> A pasta do TP3 não estava disponível nas máquinas usadas. O PID (Q4a), a spline de mudança de faixa (Q4b) e o MLP de Behavioral Cloning (Q3) foram reescritos em <code>tp3_componentes.py</code>, com a mesma interface pedida no TP3: PID com anti-windup e derivada filtrada, spline quíntica de mínimo jerk e MLP 25-256-256-5. O detector de faixas é o do TP1 (<code>tp1_lane.py</code>), e o YOLOv8n e o fluxo óptico vêm do TP2.</li>
+<li><strong>highway-env &quot;rápido&quot;.</strong> Com a configuração padrão (4 faixas, 50 veículos, 15 Hz) o <code>highway-v0</code> rodava a ~1 step/s no notebook, ou seja, ~28 h por algoritmo no Ex. 3. Os Ex. 3A/3B usam o <code>highway-v0</code> com os parâmetros do <code>highway-fast-v0</code> (3 faixas, 20 veículos, 5 Hz), o que mantém o ambiente e a observação pedidos e roda a ~28 steps/s por processo.</li>
+<li><strong>BEV do MetaDrive recalibrada.</strong> No TP2 a BEV cobria ±3,2 m × 8–38 m. Em malha fechada, nas curvas de R ≈ 25–60 m do MetaDrive, a linha sai da janela antes de 15 m e o ajuste degenera. A janela passou para ±4 m × 8–24 m, calibrada pela geometria real da câmera simulada (<code>md_utils.bev_src</code>). O algoritmo do TP1 é o mesmo; só a calibração muda.</li>
+</ul>
+<hr />
+<h2>Exercício 1 — Níveis SAE e arquitetura percepção → planejamento → execução</h2>
+<h3>1A – FSM de condução L2 × L3 no highway-env (<code>ex1a.py</code>, <code>fsm.py</code>)</h3>
+<p><strong>O que foi implementado.</strong></p>
+<ul>
+<li><strong>L2 = LKA + ACC com o PID do TP3.</strong> O LKA é um PID sobre o erro lateral. A saída é uma aceleração lateral desejada, convertida em esterçamento pelo modelo de bicicleta (equivale a escalonar o ganho com 1/v², então a mesma sintonia vale de 10 a 35 m/s). O ACC tem dois PIDs arbitrados por mínimo: um de velocidade e outro de distância com intervalo de tempo constante (d = 5 m + 1,5 s·v). O termo D do PID de distância é a velocidade relativa do &quot;radar&quot;. A saída é limitada a [−3,5; +2] m/s² (ISO 15622).</li>
+<li><strong>L3 = L2 + troca de faixa automática por velocidade mínima.</strong> Se o ego fica abaixo de 85 % da velocidade de cruzeiro por 2 s atrás de um veículo mais lento, e a faixa adjacente está livre à frente e atrás (com TTC do veículo que vem por trás ≥ 3 s), a FSM entra em ULTRAPASSAR. A referência lateral vira a spline quíntica do TP3, com L = 4 s·v. Depois, quando a faixa de origem fica livre, a FSM faz o retorno.</li>
+<li><strong>FSM com 4 estados</strong> (<code>fsm.py</code>, compartilhada com o Ex. 1B/4A):<ul>
+<li><code>SEGUIR_FAIXA → FREAR_EMERGENCIA</code> se TTC &lt; 2 s, se a desaceleração necessária v_rel²/2(gap − 2 m) passar de 3,5 m/s² ou se gap &lt; 3 m;</li>
+<li><code>FREAR → PARADO</code> quando v &lt; 0,3 m/s;</li>
+<li><code>PARADO → SEGUIR</code> quando o líder se afasta;</li>
+<li><code>SEGUIR → ULTRAPASSAR</code> só em L3;</li>
+<li>histerese e tempos mínimos em todas as transições, para evitar oscilação.</li>
+</ul>
+</li>
+<li><strong>Cenário reprodutível.</strong> highway-v0, 3 faixas, 40 veículos IDM/MOBIL, 10 Hz, 500 steps. Para exercitar FREAR_EMERGENCIA e PARADO, há um incidente programado: em t = 35 s o veículo da frente freia a 6 m/s² até parar, fica parado 6 s e volta a andar. L2 e L3 rodam com a mesma semente e o mesmo incidente.</li>
+</ul>
+<p><strong>Resultados</strong> (notebook; <code>logs/ex1a.txt</code>):</p>
+<table>
+<thead>
+<tr>
+  <th>nível</th>
+  <th>v média (km/h)</th>
+  <th>distância (m)</th>
+  <th>mudanças de faixa</th>
+  <th>frenagens de emergência</th>
+  <th>TTC mín (s)</th>
+  <th>colisão</th>
+  <th>% SEGUIR</th>
+  <th>% ULTRAPASSAR</th>
+  <th>% FREAR</th>
+  <th>% PARADO</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>L2</td>
+  <td>62,5</td>
+  <td>867</td>
+  <td>0</td>
+  <td>1</td>
+  <td>1,88</td>
+  <td>não</td>
+  <td>84,6</td>
+  <td>0,0</td>
+  <td>3,2</td>
+  <td>12,2</td>
+</tr>
+<tr>
+  <td>L3</td>
+  <td>63,7</td>
+  <td>885</td>
+  <td>1</td>
+  <td>1</td>
+  <td>1,97</td>
+  <td>não</td>
+  <td>77,2</td>
+  <td>7,8</td>
+  <td>3,0</td>
+  <td>12,0</td>
+</tr>
+<tr>
+  <td>L2, 5 sementes extras</td>
+  <td>51,1</td>
+  <td>710 (média)</td>
+  <td>0</td>
+  <td>4</td>
+  <td>1,93</td>
+  <td>0/5</td>
+  <td>87,7</td>
+  <td>0,0</td>
+  <td>2,1</td>
+  <td>10,2</td>
+</tr>
+<tr>
+  <td>L3, 5 sementes extras</td>
+  <td>50,7</td>
+  <td>704 (média)</td>
+  <td>5</td>
+  <td>6</td>
+  <td>1,93</td>
+  <td>0/5</td>
+  <td>80,7</td>
+  <td>8,4</td>
+  <td>2,2</td>
+  <td>8,8</td>
+</tr>
+</tbody>
+</table>
+<p>Log de transições do L3 (terminal):</p>
+<pre><code>t=  21.3s      SEGUIR_FAIXA -&gt; ULTRAPASSAR      | v=18.6 &lt; v_min=25.5 m/s por 2s atrás de veículo a 36 m (v_rel -1.2); faixa esquerda livre: frente 60m (mín 46), trás 12m
+t=  25.2s       ULTRAPASSAR -&gt; SEGUIR_FAIXA     | mudança de faixa concluída
+t=  35.0s  [INCIDENTE] veículo à frente (gap 32.6 m, 16.9 m/s) freia a 6 m/s² até parar e fica parado 6 s
+t=  37.8s      SEGUIR_FAIXA -&gt; FREAR_EMERGENCIA | ameaça frontal: TTC=1.97s&lt;2.0s (gap 17.8 m, v_rel -9.0 m/s)
+t=  39.3s  FREAR_EMERGENCIA -&gt; PARADO           | v=0.16 m/s &lt; 0.3 (gap 10.6 m)
+t=  45.3s            PARADO -&gt; SEGUIR_FAIXA     | veículo da frente saiu (gap 13.8 m, v_rel +4.5 m/s)
+</code></pre>
+<p>A spline foi seguida com erro lateral médio de 0,075 m (máximo 0,139 m) nos 39 steps de ULTRAPASSAR.</p>
+<p><strong>Evidências:</strong> Gantt dos estados L2 × L3 em <code>outputs/ex1a_gantt.png</code>; feed do highway-env com a FSM ativa em <code>outputs/ex1a_feed_L2.mp4</code> e <code>outputs/ex1a_feed_L3.mp4</code>; um quadro de cada estado em <code>outputs/ex1a_estado_&lt;nível&gt;_&lt;estado&gt;.jpg</code>; registro por step em <code>outputs/ex1a_registro_L2.csv</code> e <code>_L3.csv</code>.</p>
+<p><img src="outputs/ex1a_gantt.png" alt="Gantt L2 x L3" /></p>
+<p><img src="outputs/ex1a_estados_L3.jpg" alt="Estados da FSM no L3" /></p>
+<p><em>Um quadro de cada estado no episódio L3, com o estado da FSM no HUD: SEGUIR_FAIXA, ULTRAPASSAR (spline), FREAR_EMERGENCIA e PARADO.</em></p>
+<p><strong>L2 × L3: por que a diferença é crítica.</strong> O comentário completo está no início do <code>ex1a.py</code>. Em resumo:</p>
+<ul>
+<li><strong>Quem dirige.</strong> Em L2 o motorista continua executando a tarefa de condução e supervisiona o tempo todo. Em L3 o sistema executa toda a tarefa dentro do ODD, inclusive decidir a ultrapassagem.</li>
+<li><strong>Responsabilidade.</strong> Em L2, um acidente é responsabilidade do motorista. Em L3, com o sistema ativo, ela passa ao fabricante (UNECE R157, StVG alemão §1a/1b). Por isso o log de transições funciona como o registrador DSSAD exigido.</li>
+<li><strong>Segurança.</strong> Em L2 o humano é a redundância, e o sistema pode simplesmente desligar (<em>fail-silent</em>). Em L3 o sistema precisa ser <em>fail-operational</em> durante os ~10 s de retomada, com sensores redundantes e manobra de risco mínimo.</li>
+<li><strong>No experimento.</strong> O L2 fica atrás do veículo lento até o humano agir. O L3 ultrapassa sozinho, e a checagem da faixa adjacente passa a ser uma decisão crítica sem ninguém para vetá-la.</li>
+</ul>
+<h3>1B – Arquitetura modular percepção → planejamento → execução no MetaDrive (<code>ex1b.py</code>, <code>agente_md.py</code>, <code>md_utils.py</code>, <code>ex1b.ipynb</code>)</h3>
+<p><strong>Diagrama de blocos</strong> (gerado no <code>ex1b.ipynb</code>, com a latência média medida de cada módulo):</p>
+<p><img src="outputs/ex1b_diagrama_blocos.png" alt="Diagrama de blocos" /></p>
+<p>O agente dirige só com a câmera frontal (1280×720). Nenhuma posição de veículo do simulador entra na decisão, exceto o radar de ponto cego e o mapa descritos abaixo.</p>
+<table>
+<thead>
+<tr>
+  <th>Camada</th>
+  <th>Componente</th>
+  <th>Origem</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>Percepção</td>
+  <td>detector de faixas: BEV + HLS/Sobel + janelas deslizantes + polinômio, com rastreamento entre quadros e modelo de faixa paralela (<code>md_utils.LaneTracker</code>)</td>
+  <td>TP1 Q3</td>
+</tr>
+<tr>
+  <td>Percepção</td>
+  <td>YOLOv8n (COCO) → veículos e pedestres. A distância vem da homografia do solo (base da caixa levada à BEV métrica), e a faixa de cada objeto vem dos polinômios das linhas. Gap e velocidade relativa do líder passam por um filtro α-β</td>
+  <td>TP2 Q4</td>
+</tr>
+<tr>
+  <td>Percepção</td>
+  <td>velocidade do ego por fluxo óptico (Shi-Tomasi + Lucas-Kanade ida e volta na BEV, ignorando cantos sobre veículos), validada por voto contra o hodômetro</td>
+  <td>TP2 Q3b</td>
+</tr>
+<tr>
+  <td>Planejamento</td>
+  <td>FSM do Ex. 1A (SEGUIR / ULTRAPASSAR / FREAR / PARADO) + spline quíntica de mudança de faixa</td>
+  <td>Ex. 1A + TP3 Q4b</td>
+</tr>
+<tr>
+  <td>Planejamento</td>
+  <td>HD map: existência de faixa vizinha, nenhuma troca de faixa se houver curva dentro do comprimento da manobra, velocidade de curva (a_lat ≤ 3 m/s²) planejada antes de a curva aparecer na câmera; curvatura de reserva quando a câmera perde a faixa; radar de ponto cego simulado (a câmera frontal não vê quem vem por trás)</td>
+  <td>sensores de série de carros com troca de faixa automática</td>
+</tr>
+<tr>
+  <td>Execução</td>
+  <td>PID lateral sobre o erro a 12 m + feedforward da curvatura na posição do carro; PID longitudinal (ACC de velocidade e de distância, arbitrados por mínimo)</td>
+  <td>TP3 Q4a</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Execução:</strong> <code>python ex1b.py</code>, com 3 episódios × 300 steps (mapa <code>SCSSCSSCSS</code> com 3 retas e curvas de R = 20–60 m, sementes 0, 1 e 2, tráfego 0,15). Roda <em>headless</em>, e a latência de cada módulo é medida com <code>time.perf_counter()</code> em todo step (desktop Ryzen 5 3600XT, PyTorch CPU, sem outros processos pesados; ~2 min no total).</p>
+<p><strong>Métricas dos episódios</strong> (<code>logs/ex1b.txt</code>, <code>outputs/ex1b_episodios.csv</code>):</p>
+<table>
+<thead>
+<tr>
+  <th>episódio</th>
+  <th>steps</th>
+  <th>fim</th>
+  <th>latência média (ms)</th>
+  <th>P95 (ms)</th>
+  <th>FPS do pipeline</th>
+  <th>colisões</th>
+  <th>distância (m)</th>
+  <th>v média (km/h)</th>
+  <th>% do tempo com o corpo na faixa</th>
+  <th>erro lateral real (m)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>1 (semente 0)</td>
+  <td>300</td>
+  <td>completo</td>
+  <td>59,0</td>
+  <td>64,5</td>
+  <td>16,9</td>
+  <td>0</td>
+  <td>298</td>
+  <td>35,7</td>
+  <td>100,0</td>
+  <td>0,09</td>
+</tr>
+<tr>
+  <td>2 (semente 1)</td>
+  <td>300</td>
+  <td>completo</td>
+  <td>54,6</td>
+  <td>58,7</td>
+  <td>18,3</td>
+  <td>0</td>
+  <td>201</td>
+  <td>24,1</td>
+  <td>85,7 (100 fora de manobra)</td>
+  <td>0,34*</td>
+</tr>
+<tr>
+  <td>3 (semente 2)</td>
+  <td>300</td>
+  <td>completo</td>
+  <td>56,4</td>
+  <td>61,7</td>
+  <td>17,7</td>
+  <td>0</td>
+  <td>190</td>
+  <td>22,8</td>
+  <td>100,0</td>
+  <td>0,05</td>
+</tr>
+<tr>
+  <td><strong>média/total</strong></td>
+  <td>900</td>
+  <td><strong>3/3</strong></td>
+  <td><strong>56,7</strong></td>
+  <td>62,3</td>
+  <td><strong>17,6</strong></td>
+  <td><strong>0 (0 colisões/km)</strong></td>
+  <td><strong>230</strong></td>
+  <td>27,5</td>
+  <td>95,2 (100 fora de manobra)</td>
+  <td>0,16</td>
+</tr>
+</tbody>
+</table>
+<p>* inclui as mudanças de faixa, durante as quais o carro está, por definição, entre duas faixas. Fora das manobras, o erro lateral médio dos 3 episódios é de 0,08 m.</p>
+<ul>
+<li><strong>Taxa de colisões: 0 em 3 episódios.</strong></li>
+<li><strong>Ultrapassagem no episódio 2.</strong> Preso atrás de um veículo lento (4,6 m/s &lt; v_min = 10 m/s), o carro ultrapassou pela esquerda (t = 5,4–10,4 s) e fez a curva mais fechada (R ≈ 20 m) na faixa interna.</li>
+<li><strong>Retorno abortado e refeito.</strong> Em t = 22,1 s o carro iniciou o retorno à faixa de origem, e 0,1 s depois o radar de ponto cego viu um carro emparelhando: a manobra foi <strong>abortada</strong> antes de cruzar a linha (item 9 abaixo). O retorno foi refeito em t = 23,6–29,0 s, com 20 m livres atrás.</li>
+<li><strong>Fluxo óptico.</strong> Estimou a velocidade com erro médio de 3,5 km/h (11–20 %) e foi a fonte usada em 74–92 % dos steps; no restante, o voto de plausibilidade caiu para o hodômetro.</li>
+<li><strong>Detector de faixas.</strong> Deu faixa válida em 94 % dos quadros.</li>
+</ul>
+<p><strong>Latência por módulo</strong> (900 steps):</p>
+<table>
+<thead>
+<tr>
+  <th>módulo</th>
+  <th>média (ms)</th>
+  <th>mediana</th>
+  <th>P95</th>
+  <th>máx</th>
+  <th>% do pipeline</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td><strong>YOLOv8n</strong></td>
+  <td><strong>26,0</strong></td>
+  <td>25,5</td>
+  <td>28,7</td>
+  <td>109,0</td>
+  <td><strong>45,9</strong></td>
+</tr>
+<tr>
+  <td>faixas</td>
+  <td>21,2</td>
+  <td>21,1</td>
+  <td>24,1</td>
+  <td>29,0</td>
+  <td>37,3</td>
+</tr>
+<tr>
+  <td>fluxo óptico</td>
+  <td>9,0</td>
+  <td>8,9</td>
+  <td>10,9</td>
+  <td>14,5</td>
+  <td>15,9</td>
+</tr>
+<tr>
+  <td>planejamento (FSM + spline + mapa)</td>
+  <td>0,40</td>
+  <td>0,39</td>
+  <td>0,44</td>
+  <td>0,65</td>
+  <td>0,7</td>
+</tr>
+<tr>
+  <td>controle (PID)</td>
+  <td>0,03</td>
+  <td>0,04</td>
+  <td>0,04</td>
+  <td>0,06</td>
+  <td>0,1</td>
+</tr>
+<tr>
+  <td><strong>pipeline completo</strong></td>
+  <td><strong>56,7</strong></td>
+  <td>56,3</td>
+  <td>62,3</td>
+  <td>147,4</td>
+  <td>100</td>
+</tr>
+<tr>
+  <td>(simulador: física + render, fora do pipeline)</td>
+  <td>42,0</td>
+  <td>41,8</td>
+  <td>60,1</td>
+  <td>85,1</td>
+  <td>–</td>
+</tr>
+</tbody>
+</table>
+<p><img src="outputs/ex1b_latencia.png" alt="Latência por módulo" /></p>
+<p><strong>Gargalo de latência: a percepção, e dentro dela o YOLOv8n (46 % do pipeline).</strong> A discussão completa está na seção 5 do <code>ex1b.ipynb</code>.</p>
+<ul>
+<li><strong>Planejamento e controle somam menos de 0,5 ms (&lt; 1 %).</strong> A FSM avalia meia dúzia de desigualdades, e o PID é aritmética escalar.</li>
+<li><strong>Toda a latência está em processar pixels.</strong><ul>
+<li>YOLO: CNN de 8,7 GFLOPs em CPU.</li>
+<li>Faixas: <code>warpPerspective</code>, HLS, Sobel e morfologia em 1280×720.</li>
+<li>Fluxo: LK piramidal em 640×360.</li>
+</ul>
+</li>
+<li><strong>Consequência.</strong> A 17,6 FPS a decisão usa um quadro de 57 ms atrás, ou seja, 0,7 m a 45 km/h. No simulador isso não aparece, porque o MetaDrive espera o agente, mas num carro real em CPU o orçamento de 100 ms (10 Hz) ficaria apertado no P99.</li>
+<li><strong>Como reduzir:</strong><ul>
+<li>YOLO em GPU com TensorRT FP16 (poucos ms);</li>
+<li>rodar os três ramos da percepção em paralelo, para a latência ser a do ramo mais lento e não a soma;</li>
+<li>YOLO a cada 2–3 quadros, com as caixas propagadas pelo α-β;</li>
+<li>BEV em meia resolução.</li>
+</ul>
+</li>
+</ul>
+<p><strong>Robustez do agente: o que foi preciso mudar.</strong> O detector de faixas quadro a quadro do TP1 não basta em malha fechada. Os problemas abaixo foram diagnosticados passo a passo (<code>dev/trace_episodio.py</code>) e corrigidos, cada um com a justificativa no código:</p>
+<ol>
+<li><strong>Rastreamento e modelo de faixa paralela.</strong> Busca ao redor do polinômio anterior, predito pelo movimento do ego (modelo de bicicleta). As duas linhas são ajustadas em conjunto com forma comum. Portas de plausibilidade: largura, curvatura e continuidade.</li>
+<li><strong>Largura perpendicular.</strong> Em curva fechada as linhas cruzam a BEV inclinadas, e a distância horizontal entre elas é 3,5 m/cos θ ≈ 4 m. Com uma só linha visível, a outra era posta a 3,5 m na horizontal; o ajuste era reprovado na porta de continuidade, e após 6 quadros o reinício pelas janelas deslizantes pegava o par de linhas errado. Era a falha da semente 2 na curva de R = 28 m.</li>
+<li><strong>Re-ancoragem só durante manobra.</strong> O desvio na posição do carro é extrapolado 8 m para trás da BEV, e na entrada de uma curva essa extrapolação erra 1,5–2 m. Fora de manobra, isso fazia o rastreador &quot;pular&quot; para a faixa vizinha (semente 1: o carro mirou na faixa do caminhão ao lado).</li>
+<li><strong>Curvatura com <em>preview</em>.</strong> A curvatura medida na BEV (8–24 m à frente) entra num buffer indexado pela distância percorrida (hodômetro).<ul>
+<li>O feedforward usa a curvatura do ponto onde o carro está, e não a de 14 m à frente.</li>
+<li>O buffer dá o perfil κ(s) dos próximos 12 m. A referência lateral desconta o arco ∫₀¹² (12 − s)·κ(s) ds, que em curva constante vale 12²/2R.</li>
+<li>Antes, o desconto usava só a curvatura na posição do carro. Na entrada da curva o ponto a 12 m já estava deslocado para dentro e o carro ainda na reta, então ele virava cedo e cortava a curva por dentro: ~1 m em R = 24 m, e saída de pista quando estava na faixa da esquerda. Com a integral, o desvio máximo na curva mais fechada (R ≈ 20 m) caiu para ~0,45 m.</li>
+</ul>
+</li>
+<li><strong>HD map no planejamento.</strong> Na faixa interna da curva mais fechada (R ≈ 20 m), a linha interna sai da BEV e a curvatura vista pela câmera cai para ~1/3 da real. A velocidade de curva passou a vir do mapa (como no <em>curve speed assist</em> de série), e trocas de faixa são proibidas quando uma curva começa antes do fim da manobra.</li>
+<li><strong>Pedestres também apagados da máscara de faixas</strong> (achado no Ex. 4A). Na BEV, o corpo de um pedestre atravessando vira um traço longo e quase vertical, que passa no Sobel-X como se fosse linha de faixa. O rastreador &quot;agarrou&quot; o pedestre, e o carro seguiu uma faixa falsa cruzando a pista. As caixas de pedestres do YOLO agora são apagadas junto com as de veículos.</li>
+<li><strong>Degradação graciosa quando a câmera perde a faixa</strong> (achado no Ex. 4A, semente 8). Com a faixa perdida, a referência vem do polinômio predito pelo movimento do carro, e numa curva essa previsão se desfaz em poucos quadros. Com o pedestre na entrada da curva, o rastreador se perdeu, reiniciou com a curvatura errada (0,017 contra 0,040 real) e se perdeu de novo. O PID passou a anular o feedforward, e o carro saiu reto da curva. Agora, com a faixa perdida por ≥ 2 quadros, o carro segue a curvatura do HD map em malha aberta (erro lateral 0 para o PID) até a câmera readquirir a faixa.</li>
+<li><strong>Referência lateral saturada fora de manobra (±1,2 m).</strong> Quando o rastreador readquire a faixa &quot;pulando&quot; uma faixa inteira, a referência a 12 m saltava para 5–6 m e comandava uma guinada. Nos testes, o normal ficou abaixo de 0,9 m. A saturação limita o efeito de um salto espúrio e ainda corrige um desvio real.</li>
+<li><strong>Troca de faixa abortável.</strong> A FSM só inicia a manobra com a faixa-alvo livre atrás (≥ 8 m e TTC ≥ 3 s pelo radar de ponto cego). Mas a ~5 m/s a troca dura ~6 s, e numa execução da semente 1 um carro que vinha devagar atrás acelerou e bateu na lateral do ego. Agora, se a condição deixa de valer antes de o carro cruzar a linha (1ª metade da spline), a manobra é abortada e o carro volta para a faixa de origem, como fazem os sistemas de troca de faixa automática de série. Essa transição é uma opção da FSM ligada só no MetaDrive; o Ex. 1A não muda.</li>
+</ol>
+<p>Com essas mudanças, as sementes 0–4 completaram 300/300 steps sem colisão nos testes (as sementes 5–9 ficaram reservadas para o Ex. 4A). Os itens 4, 7, 8 e 9 vieram de falhas que só apareciam em algumas execuções (o MetaDrive não é determinístico entre execuções; ver Limitações). Por isso a execução final registrada foi feita depois de todas as correções.</p>
+<p><strong>Evidências:</strong> <code>ex1b.ipynb</code> (já executado, com diagrama, tabelas, gráficos e discussão); feed com HUD em <code>outputs/ex1b_feed_ep1.mp4</code>, <code>ep2</code>, <code>ep3</code> (estado da FSM, caixas do YOLO com distância e faixa, faixa detectada, latências); quadros em <code>outputs/ex1b_ep*_step*.jpg</code>; registro por step em <code>outputs/ex1b_steps.csv</code>.</p>
+<p><img src="outputs/ex1b_ep1_step150.jpg" alt="Quadro do agente" /></p>
+<hr />
+<h2>Exercício 2 — Mapeamento e localização com LiDAR e SLAM</h2>
+<h3>2A – Odometria por ICP com LiDAR 2D simulado (<code>ex2a.py</code>, <code>lidar_sim.py</code>)</h3>
+<p><strong>Decisões.</strong></p>
+<ul>
+<li><strong>LiDAR simulado em numpy</strong> (ray casting, 0,4 ms/scan): anel horizontal de um VLP-16 com 360 raios (1°), alcance 100 m e ruído gaussiano σ = 0,05 m. O cenário é um estacionamento subterrâneo de 60 × 40 m com pilares e carros (116 segmentos), justamente o caso sem GPS, num circuito de 119 m com 50 poses. O MetaDrive não foi usado aqui porque o ground truth exato e o controle do ruído são mais simples numa cena sintética.</li>
+<li><strong>ICP implementado em numpy</strong> em duas variantes:<ul>
+<li>ponto-a-ponto: vizinho mais próximo + SVD (Kabsch);</li>
+<li>ponto-a-linha: Gauss-Newton sobre a distância à reta tangente, com normal por PCA de 6 vizinhos.
+Os pares são rejeitados com limiar decrescente (2 m → max(0,25 m, 3 × mediana)), e o chute inicial vem de um modelo de velocidade constante. As duas variantes foram conferidas contra o <code>open3d.pipelines.registration</code> com os mesmos dados.</li>
+</ul>
+</li>
+<li>As transformações relativas são acumuladas (T_{k+1} = T_k · T_{k,k+1}), e todos os pontos são levados ao referencial do 1º scan para formar o mapa.</li>
+</ul>
+<p><strong>Erro de drift acumulado</strong> (comparação com o ground truth do simulador; <code>logs/ex2a.txt</code>):</p>
+<table>
+<thead>
+<tr>
+  <th>método</th>
+  <th>erro final (m)</th>
+  <th>drift (% da distância)</th>
+  <th>erro θ final (°)</th>
+  <th>ATE RMSE (m)</th>
+  <th>RPE (cm/par)</th>
+  <th>ms/par</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td><strong>ICP ponto-a-linha (numpy)</strong></td>
+  <td><strong>0,162</strong></td>
+  <td><strong>0,14</strong></td>
+  <td>0,13</td>
+  <td>0,110</td>
+  <td>0,90</td>
+  <td>4,1</td>
+</tr>
+<tr>
+  <td>ICP ponto-a-ponto (numpy)</td>
+  <td>1,345</td>
+  <td>1,14</td>
+  <td>2,60</td>
+  <td>0,532</td>
+  <td>1,62</td>
+  <td>4,9</td>
+</tr>
+<tr>
+  <td>open3d ponto-a-plano</td>
+  <td>0,235</td>
+  <td>0,20</td>
+  <td>0,29</td>
+  <td>0,132</td>
+  <td>0,91</td>
+  <td>1,8</td>
+</tr>
+<tr>
+  <td>open3d ponto-a-ponto</td>
+  <td>5,593</td>
+  <td>4,76</td>
+  <td>51,01</td>
+  <td>17,348</td>
+  <td>42,23</td>
+  <td>2,8</td>
+</tr>
+</tbody>
+</table>
+<p>O ponto-a-linha erra 8× menos que o ponto-a-ponto porque não exige que o mesmo ponto físico seja amostrado nos dois scans (com 1° de resolução, a 20 m os pontos ficam a 35 cm uns dos outros). Ele &quot;desliza&quot; ao longo da parede e só penaliza o erro na direção da normal. O open3d ponto-a-ponto, sem a rejeição de pares nem o chute por velocidade constante, diverge em um trecho com oclusão (erro de 51° na orientação).</p>
+<p><strong>Evidências:</strong> mapa acumulado + trajeto estimado × ground truth em <code>outputs/ex2a_mapa_icp.png</code>; registro de um par de scans antes/depois em <code>outputs/ex2a_registro_par.png</code>; erro de posição/orientação por scan em <code>outputs/ex2a_drift.png</code>.</p>
+<p><img src="outputs/ex2a_mapa_icp.png" alt="Mapa ICP" /></p>
+<p><img src="outputs/ex2a_drift.png" alt="Drift do ICP" /></p>
+<h3>2B – EKF-SLAM com landmarks (<code>ex2b.py</code>)</h3>
+<p><strong>Decisões.</strong></p>
+<ol>
+<li><strong>Landmarks = cantos.</strong> Cada scan é segmentado em agrupamentos contínuos, que são divididos em retas por <em>split-and-merge</em>. Um canto é o vértice entre duas retas consecutivas com ângulo de 55–125° (pico de curvatura). A posição é a interseção das duas retas ajustadas, mais precisa que um ponto isolado. Média de 3,7 cantos por scan (2 a 6).</li>
+<li><strong>Associação por distância mínima</strong> de Mahalanobis, com porta χ²(2) de 99 %. Uma observação com d² &gt; 25 cria um landmark novo, a faixa intermediária é descartada como ambígua, e a associação é um-para-um por scan.</li>
+<li><strong>EKF-SLAM com estado conjunto</strong> [x, y, θ, m₁ … m_n]:<ul>
+<li>predição pelo incremento do ICP do Ex. 2A (só o bloco da pose e as covariâncias cruzadas mudam);</li>
+<li>atualização distância-azimute com Jacobiano esparso e forma de Joseph;</li>
+<li>inicialização de landmarks pelos Jacobianos da observação inversa.</li>
+</ul>
+</li>
+<li><strong>Ruídos Q e R calibrados</strong> numa sequência separada (outra semente), não nos dados avaliados: σ_r = 6,5 cm, σ_b = 0,59°.</li>
+</ol>
+<p><strong>Redução do erro de posição com e sem SLAM</strong> (50 scans, 117 m; <code>logs/ex2b.txt</code>):</p>
+<table>
+<thead>
+<tr>
+  <th>trajeto</th>
+  <th>ATE RMSE (m)</th>
+  <th>erro final (m)</th>
+  <th>erro máx (m)</th>
+  <th>erro θ final (°)</th>
+  <th>landmarks</th>
+  <th>GT dentro da elipse 95 %</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>odometria pura (ICP ponto-a-ponto)</td>
+  <td>0,532</td>
+  <td>1,345</td>
+  <td>1,345</td>
+  <td>2,60</td>
+  <td>–</td>
+  <td>–</td>
+</tr>
+<tr>
+  <td><strong>EKF-SLAM (ICP ponto-a-ponto)</strong></td>
+  <td><strong>0,403 (−24 %)</strong></td>
+  <td><strong>0,017 (−98,7 %)</strong></td>
+  <td>0,965</td>
+  <td>0,11</td>
+  <td>61 (RMSE 6,3 cm)</td>
+  <td>100 %</td>
+</tr>
+<tr>
+  <td>odometria pura (ICP ponto-a-linha)</td>
+  <td>0,110</td>
+  <td>0,162</td>
+  <td>0,162</td>
+  <td>0,13</td>
+  <td>–</td>
+  <td>–</td>
+</tr>
+<tr>
+  <td>EKF-SLAM (ICP ponto-a-linha)</td>
+  <td>0,105 (−5 %)</td>
+  <td>0,013 (−92 %)</td>
+  <td>0,178</td>
+  <td>0,12</td>
+  <td>62 (RMSE 10,7 cm)</td>
+  <td>100 %</td>
+</tr>
+</tbody>
+</table>
+<p>O ganho grande aparece no erro final: ao rever os primeiros landmarks no fim do circuito, o EKF fecha o laço e corrige a pose acumulada. O ATE cai menos porque, no meio do circuito, o filtro ainda não tem como corrigir o drift. Com o ICP ponto-a-linha, a odometria já é tão boa que sobra pouco para o SLAM melhorar.</p>
+<p><strong>Evidências:</strong> mapa de landmarks com elipses de 95 % em <code>outputs/ex2b_mapa_landmarks.png</code> (e <code>_p2l.png</code>); trajetos EKF × odometria × ground truth em <code>outputs/ex2b_trajetorias.png</code>; cantos detectados num scan em <code>outputs/ex2b_cantos_scan.png</code>.</p>
+<p><img src="outputs/ex2b_mapa_landmarks.png" alt="Landmarks EKF-SLAM" />
+<img src="outputs/ex2b_trajetorias.png" alt="Trajetórias" /></p>
+<p><strong>Limitações do EKF-SLAM com muitos landmarks e o Graph-SLAM</strong> (comentário completo no fim do <code>ex2b.py</code>):</p>
+<ul>
+<li><strong>Custo.</strong> O estado tem 3 + 2n variáveis, e a covariância é densa: O(n²) de memória e de tempo por atualização. Com 10⁴ landmarks são 2·10⁸ números, inviável a 10 Hz. O log já mostra o tempo por scan subindo de 4 para 9–10 ms só com 61 landmarks.</li>
+<li><strong>Linearização única.</strong> Os erros de linearização, sobretudo de orientação, ficam congelados no mapa, e a covariância fica otimista.</li>
+<li><strong>Associação irreversível.</strong> Uma associação errada, por exemplo entre pilares iguais, entra no filtro e não sai mais.</li>
+<li><strong>Graph-SLAM</strong> (g2o, GTSAM/iSAM2, Cartographer) guarda as poses como nós e as medições como fatores esparsos, e resolve por mínimos quadrados não lineares, relinearizando a cada iteração. A matriz de informação esparsa permite Cholesky esparso em ~O(n) a O(n^1,5). Associações e fechamentos de laço podem ser revistos com kernels robustos. Por isso os sistemas atuais usam grafo + <em>keyframes</em>, e o EKF fica para a fusão local de baixa dimensão (pose + IMU).</li>
+</ul>
+<hr />
+<h2>Exercício 3 — Aprendizado por reforço com Stable Baselines3 no highway-env</h2>
+<h3>3A – PPO × DQN (<code>ex3a.py</code>, <code>hw_config.py</code>)</h3>
+<p><strong>Configuração.</strong></p>
+<ul>
+<li><strong>Ambiente:</strong> <code>highway-v0</code>, observação cinemática dos 5 veículos mais próximos (presence, x, y, vx, vy normalizados e relativos ao ego, 25 valores) e as 5 ações discretas (<code>LANE_LEFT</code>, <code>IDLE</code>, <code>LANE_RIGHT</code>, <code>FASTER</code>, <code>SLOWER</code>).</li>
+<li><strong>PPO e DQN</strong> com os hiperparâmetros do exemplo oficial do highway-env para SB3: γ = 0,8, redes 256×256, lr 5e-4, 8 ambientes em paralelo.</li>
+<li><strong>EvalCallback</strong> a cada 5 000 steps (10 episódios determinísticos, salva o melhor modelo) e <strong>Monitor</strong> em cada ambiente de treino.</li>
+<li><strong>Avaliação final:</strong> 20 episódios com as mesmas sementes (1000–1019) para todos os agentes.</li>
+</ul>
+<p><strong>Resultados</strong> (notebook; <code>logs/ex3a.txt</code>, <code>outputs/ex3a_metricas.csv</code>):</p>
+<table>
+<thead>
+<tr>
+  <th>agente</th>
+  <th>recompensa média</th>
+  <th>desvio</th>
+  <th>velocidade média (km/h)</th>
+  <th>colisões (%)</th>
+  <th>tempo de treino (min)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>PPO (melhor checkpoint)</td>
+  <td>22,66</td>
+  <td>3,40</td>
+  <td>80,7</td>
+  <td>15</td>
+  <td>18,8</td>
+</tr>
+<tr>
+  <td>PPO (final 100k)</td>
+  <td>20,31</td>
+  <td>6,46</td>
+  <td>83,8</td>
+  <td>30</td>
+  <td>18,8</td>
+</tr>
+<tr>
+  <td><strong>DQN (melhor checkpoint)</strong></td>
+  <td><strong>27,51</strong></td>
+  <td>1,57</td>
+  <td>100,1</td>
+  <td><strong>0</strong></td>
+  <td>24,4</td>
+</tr>
+<tr>
+  <td>DQN (final 100k)</td>
+  <td>27,53</td>
+  <td>1,52</td>
+  <td>100,2</td>
+  <td>0</td>
+  <td>24,4</td>
+</tr>
+<tr>
+  <td>especialista por regras (referência)</td>
+  <td>23,19</td>
+  <td>1,20</td>
+  <td>80,2</td>
+  <td>0</td>
+  <td>–</td>
+</tr>
+</tbody>
+</table>
+<p><img src="outputs/ex3a_curvas_recompensa.png" alt="Curvas PPO x DQN" /></p>
+<p><strong>Conclusão: qual converge mais rápido.</strong> O comentário completo está no fim do <code>ex3a.py</code>.</p>
+<ul>
+<li><strong>O PPO converge mais rápido.</strong> Na 1ª avaliação (5 000 steps) já tem 21,7, ou seja, 90 % do seu melhor valor. Depois fica num platô de 19–23,5 até 100 000 steps.</li>
+<li><strong>O DQN converge devagar, mas chega mais longe.</strong> O ε-greedy decai durante 70 % do treino, então ele só alcança o platô do PPO em ~60 000 steps e termina em 27,2.</li>
+<li><strong>Por quê.</strong> O PPO é on-policy e usa o recorte (<em>clip</em>): melhora rápido e de forma estável, mas para num ótimo local conservador (~80 km/h, 15 % de colisões). O DQN reaproveita cada transição do <em>replay</em> muitas vezes e, com 100k steps, encontra a política melhor (100 km/h, 0 % de colisões), que supera até o especialista por regras.</li>
+<li><strong>Resultado:</strong> o PPO converge mais rápido em steps, e o DQN é o melhor agente, usado como &quot;melhor RL&quot; no Ex. 3B.</li>
+</ul>
+<h3>3B – RL × Behavioral Cloning e fine-tuning BC → RL (<code>ex3b.py</code>, <code>tp3_componentes.py</code>)</h3>
+<p><strong>Decisões.</strong></p>
+<ol>
+<li><strong>Demonstrações.</strong> O especialista por regras (<code>hw_config.especialista</code>, a mesma lógica de decisão da FSM do Ex. 1 traduzida para as 5 meta-ações) dirigiu 300 episódios, com sementes 0–299, diferentes das de avaliação. Foram gravados 8 812 pares (observação 5×5, ação) em <code>data/demos_especialista.npz</code>. A distribuição das ações é desbalanceada: IDLE 47,8 %, SLOWER 43,3 %, FASTER 4,5 %, trocas de faixa 2,2 % cada.</li>
+<li><strong>BC = MLP do TP3 Q3</strong> (25-256-256-5, Tanh, entropia cruzada, Adam 1e-3, 40 épocas, 20 % de validação). Acurácia de validação de 82,1 %. A arquitetura foi escolhida igual ao ator do PPO do Ex. 3A, para os pesos poderem ser copiados camada a camada.</li>
+<li><strong>Avaliação</strong> com as mesmas métricas e sementes do Ex. 3A. O melhor RL é o DQN (final), escolhido automaticamente pela maior recompensa entre os checkpoints de PPO e DQN.</li>
+<li><strong>Fine-tuning BC → PPO.</strong> O ator do PPO é inicializado com os pesos do BC (<code>bc_to_ppo</code>). Antes do PPO, o crítico é pré-treinado por regressão nos retornos Monte Carlo de 4 000 steps da própria política BC. Sem isso, as primeiras vantagens são ruído puro e o PPO &quot;desaprende&quot; o BC nas primeiras atualizações. Depois vêm 50 000 steps de PPO com lr 1e-4 (5× menor que no treino do zero, para preservar a inicialização) e EvalCallback a cada 2 500 steps.</li>
+</ol>
+<p><strong>Tabela comparativa</strong> (20 episódios, sementes 1000–1019; <code>logs/ex3b.txt</code>, <code>outputs/ex3b_comparacao.csv</code>):</p>
+<table>
+<thead>
+<tr>
+  <th>agente</th>
+  <th>recompensa média</th>
+  <th>colisões (%)</th>
+  <th>velocidade média (km/h)</th>
+  <th>tempo de treino (min)</th>
+  <th>dados</th>
+  <th>complexidade de implementação</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>Behavioral Cloning (TP3 Q3)</td>
+  <td>16,46</td>
+  <td>40</td>
+  <td>85,1</td>
+  <td>0,8 (coleta 50 s + treino 3 s)</td>
+  <td>8 812 demonstrações</td>
+  <td>baixa: aprendizado supervisionado (~60 linhas), 3 hiperparâmetros; exige especialista e dados rotulados</td>
+</tr>
+<tr>
+  <td><strong>RL – DQN (Ex. 3A)</strong></td>
+  <td><strong>27,53</strong></td>
+  <td><strong>0</strong></td>
+  <td>100,2</td>
+  <td>24,4 (notebook)</td>
+  <td>100 000 interações</td>
+  <td>alta: simulador + recompensa bem projetada, ~10 hiperparâmetros sensíveis</td>
+</tr>
+<tr>
+  <td>BC → RL (PPO fine-tuning, final)</td>
+  <td>20,52</td>
+  <td>30</td>
+  <td>86,1</td>
+  <td>8,5 (0,8 + 7,7)</td>
+  <td>demonstrações + 50 000 interações</td>
+  <td>alta: BC + RL + transferência de pesos + pré-treino do crítico</td>
+</tr>
+<tr>
+  <td>BC → RL (melhor checkpoint)</td>
+  <td>19,28</td>
+  <td>35</td>
+  <td>86,0</td>
+  <td>8,5</td>
+  <td>idem</td>
+  <td>idem</td>
+</tr>
+<tr>
+  <td>especialista por regras (demonstrador)</td>
+  <td>23,19</td>
+  <td>0</td>
+  <td>80,2</td>
+  <td>–</td>
+  <td>–</td>
+  <td>média: regras à mão, usa o estado privilegiado do simulador</td>
+</tr>
+</tbody>
+</table>
+<p>Os tempos de BC e fine-tuning foram medidos no desktop; o do DQN, no notebook (o Ex. 3B carregou o modelo pronto). A ordem de grandeza da comparação não muda: o BC treina em segundos, e o RL em dezenas de minutos.</p>
+<p><strong>O BC é pior que o especialista que ele imita</strong> (16,5 × 23,2 de recompensa, 40 % × 0 % de colisões), mesmo com 82 % de acurácia. Esse é o problema clássico de distribuição do BC:</p>
+<ul>
+<li>os 18 % de erros não são uniformes, eles se concentram nas ações raras e decisivas (trocar de faixa ou frear quando o líder se aproxima, só ~4 % dos dados);</li>
+<li>cada erro leva o carro a um estado que o especialista nunca visitou (gap curto, faixa errada), onde o BC erra ainda mais. É o erro composto, que cresce com o horizonte;</li>
+<li>o BC também anda mais rápido que o especialista (85 × 80 km/h) porque não reproduz bem o SLOWER preventivo.</li>
+</ul>
+<p><strong>Fine-tuning BC → RL: houve melhora.</strong> A recompensa subiu de 16,46 para 20,52 (+4,06), e as colisões caíram de 40 % para 30 %. O RL corrigiu parte dos estados fora da distribuição, pois agora o agente recebe a penalidade de colisão que o BC nunca viu. A melhora tem três ressalvas:</p>
+<ul>
+<li><strong>A curva de avaliação tem muito ruído</strong> (10 episódios por ponto, desvio de ±5–8). O &quot;melhor checkpoint&quot; escolhido nela foi pior que o modelo final na avaliação de 20 episódios.</li>
+<li><strong>Com 50 000 steps, o fine-tuning não alcançou o DQN</strong> (27,5), nem o PPO do zero no mesmo orçamento.</li>
+<li><strong>A inicialização pelo BC herdou a política &quot;acelerar e não trocar de faixa&quot;</strong>, que é um ótimo local difícil de abandonar com lr baixo.</li>
+</ul>
+<p>Neste ambiente simples, a inicialização pelo BC <strong>não acelerou</strong> o RL. O PPO do zero já tinha 21,7 na 1ª avaliação (5 000 steps), e o PPO inicializado pelo BC partiu de 18,7 e ficou abaixo do PPO do zero na maior parte do treino. Ou seja, o fine-tuning melhora o BC, mas aqui seria mais barato treinar o RL direto. O BC → RL compensa quando a exploração do zero é cara ou perigosa, o que não é o caso do highway-env com recompensa densa.</p>
+<p><img src="outputs/ex3b_finetuning.png" alt="Fine-tuning BC -&gt; RL" /></p>
+<p><strong>Em quais cenários cada abordagem é preferível em sistemas reais</strong> (comentário completo no fim do <code>ex3b.py</code>):</p>
+<ul>
+<li><strong>Behavioral Cloning:</strong> quando há muitos dados de motoristas humanos (frotas) e a tarefa é &quot;dirigir como humano&quot; em condições cobertas pelos dados. É barato, estável e seguro de treinar (nenhuma exploração no mundo real), mas falha fora da distribuição. Precisa de aumento de dados ou DAgger e de uma camada de segurança por regras.</li>
+<li><strong>RL:</strong> quando existe um simulador fiel e o objetivo pode ser escrito como recompensa, para negociação com outros agentes, cenários raros ou perigosos e superar o demonstrador (o DQN superou o especialista). Custa muitas interações, é sensível à recompensa e sofre com a transferência sim → real.</li>
+<li><strong>BC → RL:</strong> é o mais usado na prática. O BC dá uma política inicial razoável, e o RL corrige os casos fora da distribuição com menos interações. Exige cuidados como crítico pré-treinado, lr baixo e regularização KL.</li>
+<li><strong>Em produção</strong>, nenhuma política aprendida age sozinha: a decisão passa por um planejador e um envelope de segurança verificáveis (como a FSM + PID dos Ex. 1 e 4), exigência da ISO 21448 e da UNECE R157.</li>
+</ul>
+<hr />
+<h2>Exercício 4 — Agente final e arquitetura L4</h2>
+<h3>4A – Agente autônomo final no MetaDrive (<code>ex4a.py</code>, mesmo <code>agente_md.py</code> do 1B)</h3>
+<p><strong>O que integra:</strong></p>
+<ul>
+<li>percepção: YOLOv8n para veículos <strong>e pedestres</strong>, faixas do TP1 com rastreamento, fluxo óptico;</li>
+<li>decisão: FSM do Ex. 1, com SEGUIR_FAIXA, ULTRAPASSAR, FREAR_EMERGENCIA e PARADO. O pedestre no corredor do ego entra como &quot;obstáculo parado&quot; no critério de TTC;</li>
+<li>controle: PID lateral/ACC + spline quíntica.</li>
+</ul>
+<p><strong>Cenário.</strong></p>
+<ul>
+<li>Mapa <code>SCSSCSSCSS</code> com sementes 5–9, diferentes das usadas no ajuste e no 1B. Tráfego 0,2, 5 episódios × 500 steps (50 s cada).</li>
+<li>O mapa do MetaDrive não tem pedestres, então eles são <strong>inseridos</strong> (modelo 3D animado do próprio MetaDrive):<ul>
+<li>duas travessias por episódio (steps 120 e 330), surgindo 42 m à frente e cruzando a 0,8 m/s;</li>
+<li>um pedestre andando no acostamento (step 230), que deve ser detectado <strong>sem</strong> frear.</li>
+</ul>
+</li>
+<li>O episódio 1 roda com a janela 3D, e a tela é gravada.</li>
+</ul>
+<p><strong>Execução:</strong> <code>python ex4a.py</code> (desktop Ryzen 5 3600XT, CPU, ~8 min com a janela 3D do ep. 1).</p>
+<p><strong>Tabela final</strong> (<code>outputs/ex4a_metricas.csv</code>, <code>logs/ex4a.txt</code>):</p>
+<table>
+<thead>
+<tr>
+  <th>episódio</th>
+  <th>semente</th>
+  <th>steps</th>
+  <th>fim</th>
+  <th>FPS médio do pipeline</th>
+  <th>latência P95 (ms)</th>
+  <th>colisões</th>
+  <th>distância (m)</th>
+  <th>v média (km/h)</th>
+  <th>% do tempo na faixa</th>
+  <th>% na faixa fora de manobra</th>
+  <th>ultrapassagens</th>
+  <th>frenagens de emergência</th>
+  <th>paradas</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>1</td>
+  <td>5</td>
+  <td>500</td>
+  <td>completo</td>
+  <td>17,4</td>
+  <td>60</td>
+  <td>0</td>
+  <td>317</td>
+  <td>22,8</td>
+  <td>100,0</td>
+  <td>100,0</td>
+  <td>0</td>
+  <td>1</td>
+  <td>2</td>
+</tr>
+<tr>
+  <td>2</td>
+  <td>6</td>
+  <td>500</td>
+  <td>completo</td>
+  <td>17,5</td>
+  <td>60</td>
+  <td>0</td>
+  <td>341</td>
+  <td>24,5</td>
+  <td>83,4</td>
+  <td>94,9</td>
+  <td>3 (1 abortada)</td>
+  <td>0</td>
+  <td>1</td>
+</tr>
+<tr>
+  <td>3</td>
+  <td>7</td>
+  <td>500</td>
+  <td>completo</td>
+  <td>17,9</td>
+  <td>60</td>
+  <td>0</td>
+  <td>327</td>
+  <td>23,5</td>
+  <td>92,2</td>
+  <td>100,0</td>
+  <td>2</td>
+  <td>2</td>
+  <td>2</td>
+</tr>
+<tr>
+  <td>4</td>
+  <td>8</td>
+  <td>500</td>
+  <td>completo</td>
+  <td>18,0</td>
+  <td>59</td>
+  <td>0</td>
+  <td>306</td>
+  <td>22,1</td>
+  <td>90,8</td>
+  <td>95,8</td>
+  <td>1</td>
+  <td>1</td>
+  <td>1</td>
+</tr>
+<tr>
+  <td>5</td>
+  <td>9</td>
+  <td>500</td>
+  <td>completo</td>
+  <td>17,6</td>
+  <td>60</td>
+  <td>0</td>
+  <td>341</td>
+  <td>24,5</td>
+  <td>91,4</td>
+  <td>100,0</td>
+  <td>3</td>
+  <td>0</td>
+  <td>1</td>
+</tr>
+<tr>
+  <td><strong>total/média</strong></td>
+  <td>–</td>
+  <td>2500</td>
+  <td><strong>5/5</strong></td>
+  <td><strong>17,7</strong></td>
+  <td>60</td>
+  <td><strong>0</strong></td>
+  <td><strong>326</strong></td>
+  <td>23,5</td>
+  <td><strong>91,6</strong></td>
+  <td><strong>98,2</strong></td>
+  <td>9</td>
+  <td>4</td>
+  <td>7</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>&quot;% do tempo na faixa&quot; é a fração dos steps com o corpo inteiro do carro dentro de uma faixa, medida pela verdade do simulador.</li>
+<li>Durante uma mudança de faixa o carro está, por definição, sobre a linha; por isso a coluna &quot;fora de manobra&quot; é a medida justa da manutenção de faixa. O erro lateral médio fora de manobra foi de 0,18 m.</li>
+<li>Tempo em cada estado: SEGUIR_FAIXA 77,2 %, ULTRAPASSAR 15,8 %, FREAR_EMERGENCIA 0,5 %, PARADO 6,5 %.</li>
+<li>O detector de faixas deu faixa válida em 90 % dos quadros. O valor é menor que no 1B porque os pedestres e o tráfego mais denso escondem as linhas.</li>
+</ul>
+<p><strong>Latência</strong> (2500 steps):</p>
+<table>
+<thead>
+<tr>
+  <th>módulo</th>
+  <th>média (ms)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>YOLOv8n</td>
+  <td>25,7 (gargalo)</td>
+</tr>
+<tr>
+  <td>faixas</td>
+  <td>20,9</td>
+</tr>
+<tr>
+  <td>fluxo</td>
+  <td>9,3</td>
+</tr>
+<tr>
+  <td>planejamento</td>
+  <td>0,5</td>
+</tr>
+<tr>
+  <td>PID</td>
+  <td>0,04</td>
+</tr>
+<tr>
+  <td><strong>pipeline</strong></td>
+  <td><strong>56,5 (P95 60 ms, ~17,7 FPS)</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Os números ficaram iguais aos do 1B, o que mostra que o custo dos pedestres extras é zero: o YOLO já roda no quadro todo.</p>
+<p><strong>Pedestres:</strong></p>
+<ul>
+<li>0 atropelamentos.</li>
+<li>Nas 10 travessias, o carro chegou a ≤ 1 km/h em 6, em até 11 s depois do surgimento do pedestre. Em algumas, a parada coincidiu com a fila de carros à frente (o log mostra a causa de cada transição).</li>
+<li>Nas outras 4, o carro não chegou a parar (velocidade mínima de 9–20 km/h nessa janela), e não houve atropelamento.</li>
+<li>O pedestre no acostamento foi detectado em 4 dos 5 episódios (caixa verde no vídeo). Por estar fora do corredor do ego, ele não entra no critério de frenagem.</li>
+</ul>
+<p><strong>Situações que o vídeo mostra:</strong></p>
+<ul>
+<li>parada atrás da fila com o pedestre cruzando à frente (ep. 1, t ≈ 17 s);</li>
+<li>frenagem de emergência por TTC &lt; 2 s seguida de PARADO e retomada automática quando o líder sai (ep. 1, t = 40,7–42,9 s);</li>
+<li>ultrapassagens e retornos (ep. 2, 3 e 5);</li>
+<li>no ep. 2, um <strong>retorno abortado</strong> porque um carro emparelhou na faixa-alvo (t = 36,1 s), refeito 1,8 s depois.</li>
+</ul>
+<p><strong>Gantt dos 5 episódios</strong> (▼ travessia de pedestre, ▲ pedestre no acostamento):</p>
+<p><img src="outputs/ex4a_gantt.png" alt="Gantt Ex. 4A" /></p>
+<p><img src="outputs/ex4a_ep1_step160.jpg" alt="Ex. 4A - pedestre atravessando, episódio 1" /></p>
+<p><em>Janela 3D (esq.) e câmera do agente com o HUD (dir.), ep. 1, step 160. O pedestre atravessando foi detectado pelo YOLO (caixa verde), e a faixa detectada (verde) segue a curva e não o pedestre: era isso que falhava antes da correção 6 do 1B.</em></p>
+<p><strong>Vídeo de tela:</strong> <code>outputs/ex4a_tela_ep1.mp4</code> (50 s, 1920×540, 10 FPS, episódio 1 completo: janela 3D do MetaDrive + câmera com HUD de estado, caixas, faixa e latências). Mais evidências: <code>outputs/ex4a_steps.csv</code> (cada step dos 5 episódios: estado, latências, velocidades, desvio detectado × real, gap, pedestres, ação), quadros em <code>outputs/ex4a_ep1_step*.jpg</code>.</p>
+<h3>4B – Projeto de arquitetura SAE L4 (<code>ex4b_arquitetura_L4.md</code>)</h3>
+<p>Documento completo em <a href="ex4b_arquitetura_L4.html"><code>ex4b_arquitetura_L4.md</code></a> (≈ 3 600 palavras, 6 seções). ODD: micro-ônibus elétrico sem motorista num campus universitário georreferenciado, a 25 km/h, com muitos pedestres, de dia, à noite e com chuva leve.</p>
+<table>
+<thead>
+<tr>
+  <th>Seção</th>
+  <th>Conteúdo</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>1. Sensores</td>
+  <td>1 LiDAR 32 canais no teto + 2 LiDARs curtos nos cantos, 6 câmeras (60°, 3 × 120°, 2 <em>fisheye</em>), radares 77 GHz, GNSS-RTK + IMU, encoders; posições, custo (≈ US$ 20–22 mil) e justificativa de cada um com dados do AT (drift de 0,14 % do ICP, −98,7 % de erro com EKF-SLAM, 32 ms do YOLO em CPU, alcance do pedestre em pixels)</td>
+</tr>
+<tr>
+  <td>2. Software</td>
+  <td>diagrama de blocos percepção → localização → predição → planejamento (missão / comportamento / movimento) → controle, com o canal de segurança independente e os pontos onde entram os módulos do AT</td>
+</tr>
+<tr>
+  <td>3. Técnicas de DR2/DR4</td>
+  <td>tabela com as técnicas usadas (YOLO, faixas do TP1, fluxo óptico, ICP, EKF-SLAM, FSM, PID, spline, DQN/PPO, BC), o número real medido em cada uma e o papel delas no L4</td>
+</tr>
+<tr>
+  <td>4. Hardware</td>
+  <td>Jetson AGX Orin + MCU de segurança ASIL-D; orçamento de latência ≈ 135 ms &lt; 150 ms no P99, ≈ 170 W no total; justificado pela latência medida do pipeline do Ex. 1B em CPU</td>
+</tr>
+<tr>
+  <td>5. Falhas</td>
+  <td>câmera frontal cegada, degradação da localização, falha do computador principal: como detectar, como degradar e quando executar a condição de risco mínimo</td>
+</tr>
+<tr>
+  <td>6. Roteiro</td>
+  <td>4 fases (simulação/gêmeo digital → área fechada → campus com operador → sem operador), cada uma com marcos numéricos (latência P99, recall de pedestres, km sem intervenção)</td>
+</tr>
+</tbody>
+</table>
+<p>Os números do AT citados no 4B (latência do YOLO, FPS do agente, acerto das faixas, erro do fluxo, resultado do BC) são os desta execução final (seções 1B, 3B e 4A).</p>
+<hr />
+<h2>Observações finais e limitações</h2>
+<ul>
+<li><strong>Tudo em simulação.</strong> highway-env (Ex. 1A e 3), LiDAR 2D sintético (Ex. 2) e MetaDrive (Ex. 1B e 4A). Os números de latência e de acerto não transferem diretamente para um carro real: luz, chuva, desgaste da pintura e sensores reais degradam a percepção, e o MetaDrive espera o agente (num carro, um quadro atrasado é distância percorrida).</li>
+<li><strong>Duas &quot;ajudas&quot; vindas do simulador, declaradas como tal.</strong> O agente do MetaDrive usa (a) o <em>HD map</em> (faixas vizinhas, curvas à frente) e (b) um radar de ponto cego simulado (veículos atrás, nas faixas vizinhas). Os dois são sensores/mapas que carros com troca de faixa automática têm de série, mas aqui vêm da verdade do simulador. A posição dos veículos à frente, a faixa e a velocidade do ego vêm só da câmera (e do hodômetro, para validar o fluxo óptico).</li>
+<li><strong>O MetaDrive não é determinístico entre execuções.</strong> A mesma semente às vezes dispara uma ultrapassagem alguns segundos antes ou depois, e o episódio segue outro caminho. Os números deste relatório são os da execução final registrada em <code>logs/</code>. Uma nova execução pode dar valores um pouco diferentes; durante o desenvolvimento, a semente 1 do Ex. 1B ora completava, ora saía da pista ou batia, o que levou às correções 4, 7, 8 e 9 da seção 1B.</li>
+<li><strong>Máquinas diferentes.</strong> Os tempos do 1A/2A/2B/3A são do notebook (i5-12450HX) e os do 1B/3B/4A do desktop (Ryzen 5 3600XT), ambos em CPU (seção 0.1). Latência e FPS do 1B/4A só são comparáveis entre si.</li>
+<li><strong>Componentes do TP3 reescritos.</strong> O PID, a spline e o MLP do BC foram reimplementados em <code>tp3_componentes.py</code> (seção 0.4), porque a pasta do TP3 não estava nas máquinas.</li>
+<li><strong>highway-env &quot;rápido&quot; no Ex. 3.</strong> Os parâmetros do <code>highway-fast-v0</code> (3 faixas, 5 Hz) foram usados para treinar 100 000 steps em tempo viável. As recompensas não são comparáveis às de artigos que usam o <code>highway-v0</code> padrão.</li>
+<li><strong>Avaliação curta.</strong> 20 episódios (Ex. 3), 3 episódios (1B) e 5 episódios (4A) mostram a ordem de grandeza, mas não dão intervalos de confiança apertados. A taxa de colisões de 0 % em 5 episódios do 4A não prova que o agente é seguro: o 4B (seção 6) pede milhões de km simulados antes de qualquer piloto.</li>
+<li><strong>Limitações do agente de visão que ficaram:</strong><ul>
+<li>nas curvas fechadas a linha interna sai da BEV e a curvatura medida fica abaixo da real (por isso a velocidade de curva vem do mapa);</li>
+<li>a estimativa do desvio na posição do carro é extrapolada e erra ~1–2 m na entrada das curvas (por isso o controle usa o ponto a 12 m, e não esse desvio);</li>
+<li>o fluxo óptico tem erro de 10–20 % e às vezes é recusado pelo voto (o hodômetro assume);</li>
+<li>depois de perder a faixa, o rastreador às vezes readquire a faixa <strong>vizinha</strong> (reinício pelas janelas deslizantes). Com a saturação e o mapa, isso não vira guinada, mas o carro pode derivar devagar para a faixa ao lado (no trace da semente 8, uma &quot;troca de faixa&quot; não planejada depois do pedestre). Um sistema real cruzaria a faixa da câmera com a localização no mapa (LiDAR/GNSS), o que aqui não foi feito;</li>
+<li>a distância pela homografia do solo supõe pista plana.</li>
+</ul>
+</li>
+</ul>
+<hr />
+<h2>Entrega no Moodle (limite de 20 MB) e repositório completo</h2>
+<p>O Moodle aceita no máximo 20 MB, e só os vídeos somavam 90 MB. Para caber, o ZIP entregue tem:</p>
+<ul>
+<li><strong>vídeos recomprimidos em H.264</strong>, com qualidade menor que a original (os do 1B também reduzidos para 960×540);</li>
+<li><strong>quadros JPG com qualidade 80</strong>;</li>
+<li><strong>sem o <code>yolov8n.pt</code></strong>, que o ultralytics baixa sozinho;</li>
+<li><strong>sem os pesos do PPO (3A) e do BC → PPO (3B)</strong> e sem as cópias <code>best_model</code>. Ficaram o DQN final, o BC e os registros de treino. Para rodar <code>ex3a.py --so-avaliar</code> ou <code>ex3b.py</code>, use a pasta <code>models/</code> do repositório.</li>
+</ul>
+<p><strong>Tudo completo</strong> (vídeos na qualidade original, todos os modelos, o mesmo código e este relatório) está no GitHub: **<a href="https://github.com/Gabriel-inf/veiculos-autonomos-e-robotica-movel-AT**">https://github.com/Gabriel-inf/veiculos-autonomos-e-robotica-movel-AT**</a></p>
+
+</body></html>

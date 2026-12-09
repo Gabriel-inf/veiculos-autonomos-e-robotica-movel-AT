@@ -1,0 +1,36 @@
+# ex1a - executado em 2026-12-08 13:50:24
+Exercício 1A - FSM de condução L2 x L3 no highway-env (log de transições)
+
+=== Nível L2  (semente 3, 500 steps de 0.1 s, v_cruzeiro 108 km/h)
+  t=  35.0s  [INCIDENTE] veículo à frente (gap 31.8 m, 17.9 m/s) freia a 6 m/s² até parar e fica parado 6 s
+  t=  37.9s      SEGUIR_FAIXA -> FREAR_EMERGENCIA | ameaça frontal: TTC=1.98s<2.0s (gap 17.5 m, v_rel -8.8 m/s)
+  t=  39.5s  FREAR_EMERGENCIA -> PARADO           | v=0.00 m/s < 0.3 (gap 10.0 m)
+  t=  44.0s  [INCIDENTE] veículo em pane volta a acelerar
+  t=  45.6s            PARADO -> SEGUIR_FAIXA     | veículo da frente saiu (gap 13.2 m, v_rel +4.0 m/s)
+  -> 500 steps em 16.9 s de relógio (29.6 steps/s), 3 transições
+
+=== Nível L3  (semente 3, 500 steps de 0.1 s, v_cruzeiro 108 km/h)
+  t=  21.3s      SEGUIR_FAIXA -> ULTRAPASSAR      | v=18.6 < v_min=25.5 m/s por 2s atrás de veículo a 36 m (v_rel -1.2); faixa esquerda livre: frente 60m (mín 46), trás 12m, TTC_tras infs
+  t=  25.2s       ULTRAPASSAR -> SEGUIR_FAIXA     | mudança de faixa concluída
+  t=  35.0s  [INCIDENTE] veículo à frente (gap 32.6 m, 16.9 m/s) freia a 6 m/s² até parar e fica parado 6 s
+  t=  37.8s      SEGUIR_FAIXA -> FREAR_EMERGENCIA | ameaça frontal: TTC=1.97s<2.0s (gap 17.8 m, v_rel -9.0 m/s)
+  t=  39.3s  FREAR_EMERGENCIA -> PARADO           | v=0.16 m/s < 0.3 (gap 10.6 m)
+  t=  43.8s  [INCIDENTE] veículo em pane volta a acelerar
+  t=  45.3s            PARADO -> SEGUIR_FAIXA     | veículo da frente saiu (gap 13.8 m, v_rel +4.5 m/s)
+  -> 500 steps em 15.7 s de relógio (31.8 steps/s), 5 transições
+
+Resumo (mesmo cenário, mesma semente, mesmo incidente)
+nível | steps | v média (km/h) | distância (m) | mudanças de faixa | frenagens emerg. | TTC mín (s) | colisão | % SEGUIR_FAIXA | % ULTRAPASSAR | % FREAR_EMERGENCIA | % PARADO
+------+-------+----------------+---------------+-------------------+------------------+-------------+---------+----------------+---------------+--------------------+---------
+L2    |   500 |           62.5 |           867 |                 0 |                1 |        1.88 |     não |           84.6 |           0.0 |                3.2 |     12.2
+L3    |   500 |           63.7 |           885 |                 1 |                1 |        1.97 |     não |           77.2 |           7.8 |                3.0 |     12.0
+
+Rastreamento da spline (L3, 39 steps em ULTRAPASSAR): erro lateral médio 0.075 m, máximo 0.139 m
+
+Comparação L2 x L3 em 5 sementes adicionais [10, 11, 12, 13, 14] (sem vídeo; log de transições omitido)
+nível | episódios | v média (km/h) | distância média (m) | mudanças de faixa (total) | frenagens emerg. (total) | TTC mín (s) | colisões | % SEGUIR_FAIXA | % ULTRAPASSAR | % FREAR_EMERGENCIA | % PARADO
+------+-----------+----------------+---------------------+---------------------------+--------------------------+-------------+----------+----------------+---------------+--------------------+---------
+L2    |         5 |           51.1 |                 710 |                         0 |                        4 |        1.93 |      0/5 |           87.7 |           0.0 |                2.1 |     10.2
+L3    |         5 |           50.7 |                 704 |                         5 |                        6 |        1.93 |      0/5 |           80.7 |           8.4 |                2.2 |      8.8
+
+figuras: outputs/ex1a_gantt.png | vídeos: outputs/ex1a_feed_L2.mp4, outputs/ex1a_feed_L3.mp4

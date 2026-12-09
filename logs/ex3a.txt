@@ -1,0 +1,114 @@
+# ex3a - executado em 2026-12-08 14:01:21
+Ambiente highway-v0: obs cinemática 5 veículos x 5 features, ações ['LANE_LEFT', 'IDLE', 'LANE_RIGHT', 'FASTER', 'SLOWER']
+Eval num_timesteps=5000, episode_reward=21.66 +/- 0.65
+Episode length: 30.00 +/- 0.00
+New best mean reward!
+Eval num_timesteps=10000, episode_reward=21.08 +/- 3.46
+Episode length: 28.50 +/- 4.50
+Eval num_timesteps=15000, episode_reward=21.09 +/- 5.55
+Episode length: 27.60 +/- 7.20
+Eval num_timesteps=20000, episode_reward=21.33 +/- 4.35
+Episode length: 28.20 +/- 5.40
+Eval num_timesteps=25000, episode_reward=21.92 +/- 3.63
+Episode length: 28.40 +/- 4.48
+New best mean reward!
+Eval num_timesteps=30000, episode_reward=23.27 +/- 1.32
+Episode length: 29.90 +/- 0.30
+New best mean reward!
+Eval num_timesteps=35000, episode_reward=19.53 +/- 5.92
+Episode length: 25.40 +/- 7.16
+Eval num_timesteps=40000, episode_reward=20.04 +/- 5.56
+Episode length: 25.90 +/- 6.93
+Eval num_timesteps=45000, episode_reward=20.94 +/- 5.01
+Episode length: 27.00 +/- 6.07
+Eval num_timesteps=50000, episode_reward=19.00 +/- 6.05
+Episode length: 24.80 +/- 7.43
+Eval num_timesteps=55000, episode_reward=20.87 +/- 3.81
+Episode length: 27.50 +/- 4.54
+Eval num_timesteps=60000, episode_reward=19.51 +/- 5.46
+Episode length: 24.90 +/- 6.69
+Eval num_timesteps=65000, episode_reward=23.54 +/- 1.03
+Episode length: 30.00 +/- 0.00
+New best mean reward!
+Eval num_timesteps=70000, episode_reward=21.60 +/- 4.57
+Episode length: 28.00 +/- 6.00
+Eval num_timesteps=75000, episode_reward=19.62 +/- 5.20
+Episode length: 25.40 +/- 6.14
+Eval num_timesteps=80000, episode_reward=19.88 +/- 6.64
+Episode length: 25.00 +/- 8.31
+Eval num_timesteps=85000, episode_reward=20.55 +/- 4.99
+Episode length: 26.80 +/- 6.42
+Eval num_timesteps=90000, episode_reward=19.03 +/- 7.45
+Episode length: 24.40 +/- 9.17
+Eval num_timesteps=95000, episode_reward=23.46 +/- 0.78
+Episode length: 30.00 +/- 0.00
+Eval num_timesteps=100000, episode_reward=21.01 +/- 5.25
+Episode length: 26.80 +/- 6.54
+[PPO] treino de 100000 steps em 18.8 min (89 steps/s)
+Eval num_timesteps=5000, episode_reward=15.61 +/- 5.24
+Episode length: 20.00 +/- 7.07
+New best mean reward!
+Eval num_timesteps=10000, episode_reward=19.20 +/- 6.57
+Episode length: 24.30 +/- 8.04
+New best mean reward!
+Eval num_timesteps=15000, episode_reward=19.27 +/- 5.89
+Episode length: 24.40 +/- 7.46
+New best mean reward!
+Eval num_timesteps=20000, episode_reward=18.80 +/- 7.55
+Episode length: 22.10 +/- 8.69
+Eval num_timesteps=25000, episode_reward=17.65 +/- 9.23
+Episode length: 21.60 +/- 11.13
+Eval num_timesteps=30000, episode_reward=22.44 +/- 1.39
+Episode length: 29.70 +/- 0.90
+New best mean reward!
+Eval num_timesteps=35000, episode_reward=14.03 +/- 7.48
+Episode length: 15.90 +/- 7.87
+Eval num_timesteps=40000, episode_reward=19.12 +/- 7.60
+Episode length: 21.50 +/- 8.32
+Eval num_timesteps=45000, episode_reward=20.94 +/- 6.90
+Episode length: 24.00 +/- 7.78
+Eval num_timesteps=50000, episode_reward=22.66 +/- 7.29
+Episode length: 25.30 +/- 7.40
+New best mean reward!
+Eval num_timesteps=55000, episode_reward=21.89 +/- 7.58
+Episode length: 23.80 +/- 7.86
+Eval num_timesteps=60000, episode_reward=23.91 +/- 6.91
+Episode length: 27.40 +/- 7.47
+New best mean reward!
+Eval num_timesteps=65000, episode_reward=22.40 +/- 6.18
+Episode length: 26.10 +/- 6.85
+Eval num_timesteps=70000, episode_reward=23.76 +/- 4.65
+Episode length: 27.90 +/- 4.48
+Eval num_timesteps=75000, episode_reward=22.01 +/- 9.56
+Episode length: 23.60 +/- 9.78
+Eval num_timesteps=80000, episode_reward=21.43 +/- 9.78
+Episode length: 23.00 +/- 10.02
+Eval num_timesteps=85000, episode_reward=20.59 +/- 10.64
+Episode length: 21.70 +/- 10.61
+Eval num_timesteps=90000, episode_reward=25.83 +/- 4.29
+Episode length: 28.50 +/- 4.50
+New best mean reward!
+Eval num_timesteps=95000, episode_reward=26.90 +/- 1.69
+Episode length: 30.00 +/- 0.00
+New best mean reward!
+Eval num_timesteps=100000, episode_reward=27.19 +/- 1.71
+Episode length: 30.00 +/- 0.00
+New best mean reward!
+[DQN] treino de 100000 steps em 24.4 min (68 steps/s)
+
+Avaliação em 20 episódios (sementes 1000-1019, política determinística)
+agente                               | recompensa média | desvio | velocidade média (km/h) | taxa de colisões (%) | duração média (steps) | tempo de treino (min)
+-------------------------------------+------------------+--------+-------------------------+----------------------+-----------------------+----------------------
+PPO (melhor checkpoint)              |            22.66 |   3.40 |                    80.7 |                   15 |                  28.6 |                  18.8
+PPO (final 100k)                     |            20.31 |   6.46 |                    83.8 |                   30 |                  25.3 |                  18.8
+DQN (melhor checkpoint)              |            27.51 |   1.57 |                   100.1 |                    0 |                  30.0 |                  24.4
+DQN (final 100k)                     |            27.53 |   1.52 |                   100.2 |                    0 |                  30.0 |                  24.4
+especialista por regras (referência) |            23.19 |   1.20 |                    80.2 |                    0 |                  30.0 |                   0.0
+
+Convergência (curva do EvalCallback)
+algoritmo | melhor recompensa de avaliação | no step | steps p/ 90 % do melhor | recompensa avaliação final | recompensa treino (últimos 50 ep.)
+----------+--------------------------------+---------+-------------------------+----------------------------+-----------------------------------
+PPO       |                          23.54 |   65000 |                    5000 |                      21.01 |                              19.61
+DQN       |                          27.19 |  100000 |                   90000 |                      27.19 |                              25.55
+
+gráfico: outputs/ex3a_curvas_recompensa.png | tabela: outputs/ex3a_metricas.csv

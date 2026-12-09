@@ -1,0 +1,31 @@
+# ex3b - executado em 2026-12-08 21:29:46
+(1) Coleta de demonstrações do especialista por regras: 300 episódios
+    8812 pares (obs, ação) em 44.9 s | distribuição das ações: LANE_LEFT 2.2 %, IDLE 47.8 %, LANE_RIGHT 2.2 %, FASTER 4.5 %, SLOWER 43.3 %
+
+(2) Treino do Behavioral Cloning (MLP 25-256-256-5)
+    época  1: acurácia treino 49.7 %, validação 51.2 % (loss 0.999)
+    época 11: acurácia treino 72.0 %, validação 73.4 % (loss 0.716)
+    época 21: acurácia treino 77.2 %, validação 76.8 % (loss 0.603)
+    época 31: acurácia treino 81.8 %, validação 82.7 % (loss 0.509)
+    época 40: acurácia treino 81.5 %, validação 82.1 % (loss 0.469)
+    treino em 2.8 s
+
+(3) Avaliação com as mesmas métricas (20 episódios, sementes 1000-1019)
+    melhor agente RL do Ex. 3A: DQN (final_model)
+
+(4) Fine-tuning BC -> RL (PPO com ator inicializado pelo BC)
+  ator do PPO inicializado com os pesos do BC: recompensa de avaliação no step 0 = 18.73 ± 7.36
+  crítico pré-treinado em 3994 estados da política BC (R² dos retornos MC = 0.15)
+  fine-tuning de 50000 steps em 7.7 min
+
+Tabela comparativa BC x RL (20 episódios, mesmas sementes)
+agente                                        | recompensa média | colisões (%) | velocidade média (km/h) | tempo de treino (min) | dados                    | complexidade de implementação                                                                          
+----------------------------------------------+------------------+--------------+-------------------------+-----------------------+--------------------------+--------------------------------------------------------------------------------------------------------
+Behavioral Cloning (TP3 Q3, reimplementado)   |            16.46 |           40 |                    85.1 |                   0.8 |               8812 demos | baixa: aprendizado supervisionado (~60 linhas), 3 hiperparâmetros; exige especialista + dados rotulados
+RL - DQN (final, Ex. 3A)                      |            27.53 |            0 |                   100.2 |                  24.4 |            100 000 steps |              alta: simulador + recompensa bem projetada, ~10 hiperparâmetros sensíveis, 100k interações
+BC -> RL (PPO fine-tuning, final)             |            20.52 |           30 |                    86.1 |                   8.5 | 8812 demos + 50000 steps |                                          alta: BC + RL + transferência de pesos + pré-treino do crítico
+BC -> RL (PPO fine-tuning, melhor checkpoint) |            19.28 |           35 |                    86.0 |                   8.5 |                     idem |                                          alta: BC + RL + transferência de pesos + pré-treino do crítico
+Especialista por regras (demonstrador)        |            23.19 |            0 |                    80.2 |                   0.0 |                        - |                         média: regras escritas à mão (FSM), precisa do estado privilegiado do simulador
+
+Fine-tuning BC -> RL: recompensa 16.46 (BC) -> 20.52 (BC+PPO final) / 19.28 (melhor checkpoint); colisões 40 % -> 30 % -> HOUVE melhora (+4.06)
+gráfico: outputs/ex3b_finetuning.png | tabela: outputs/ex3b_comparacao.csv

@@ -1,0 +1,22 @@
+# ex2b - executado em 2026-12-08 13:56:21
+Calibração (sequência independente, semente 99): 181 cantos -> R = diag(σ_r = 6.5 cm, σ_b = 0.59°)
+  Q[p2p] = diag(σ_dx = 2.2 cm, σ_dy = 1.9 cm, σ_dθ = 0.224°) por par de scans
+  Q[p2l] = diag(σ_dx = 1.3 cm, σ_dy = 1.1 cm, σ_dθ = 0.082°) por par de scans
+
+Landmarks por scan: média 3.7, mín 2, máx 6
+
+[ICP ponto-a-ponto] EKF-SLAM: 61 landmarks no mapa, 123 atualizações (2.5/scan), estado final com 125 variáveis (Σ 125x125)
+   erro de posição: ATE 0.532 m -> 0.403 m  (redução de 24.3 %); erro final 1.345 m -> 0.017 m (redução de 98.7 %); orientação final 2.60° -> 0.11°
+
+[ICP ponto-a-linha] EKF-SLAM: 62 landmarks no mapa, 123 atualizações (2.5/scan), estado final com 127 variáveis (Σ 127x127)
+   erro de posição: ATE 0.110 m -> 0.105 m  (redução de 5.1 %); erro final 0.162 m -> 0.013 m (redução de 92.2 %); orientação final 0.13° -> 0.12°
+
+Resumo - erro de posição com e sem correção SLAM (50 scans, 117 m)
+trajeto                            | ATE RMSE (m) | erro final (m) | erro máx (m) | erro θ final (°) | landmarks                      | consistência (GT na elipse 95 %) | ms/scan (médio/último)
+-----------------------------------+--------------+----------------+--------------+------------------+--------------------------------+----------------------------------+-----------------------
+odometria pura (ICP ponto-a-ponto) |        0.532 |          1.345 |        1.345 |             2.60 |                              - |                                - |                      -
+EKF-SLAM (ICP ponto-a-ponto)       |        0.403 |          0.017 |        0.965 |             0.11 |  61, 57 confirm. (RMSE 6.3 cm) |                            100 % |                  4 / 9
+odometria pura (ICP ponto-a-linha) |        0.110 |          0.162 |        0.162 |             0.13 |                              - |                                - |                      -
+EKF-SLAM (ICP ponto-a-linha)       |        0.105 |          0.013 |        0.178 |             0.12 | 62, 57 confirm. (RMSE 10.7 cm) |                            100 % |                 5 / 10
+
+figuras: outputs/ex2b_mapa_landmarks.png, outputs/ex2b_mapa_landmarks_p2l.png, outputs/ex2b_trajetorias.png, outputs/ex2b_cantos_scan.png

@@ -1,0 +1,6 @@
+agente,recompensa_media,recompensa_desvio,velocidade_media_kmh,taxa_colisoes_pct,duracao_media_steps,tempo_treino_min
+PPO (melhor checkpoint),22.66,3.396,80.721,15.0,28.6,18.798
+PPO (final 100k),20.306,6.458,83.774,30.0,25.3,18.798
+DQN (melhor checkpoint),27.51,1.572,100.117,0.0,30.0,24.355
+DQN (final 100k),27.535,1.519,100.215,0.0,30.0,24.355
+especialista por regras (referência),23.19,1.201,80.208,0.0,30.0,0.0

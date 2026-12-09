@@ -1,0 +1,5 @@
+episódio,steps,fim,latência média (ms),P95 (ms),FPS do pipeline,colisões,distância (m),v média (km/h),% corpo na faixa,erro v fluxo (km/h)
+1,300,steps completos,59.048,64.476,16.935,0,297.874,35.745,100.0,4.021
+2,300,steps completos,54.596,58.692,18.317,0,200.909,24.109,85.667,3.155
+3,300,steps completos,56.403,61.687,17.73,0,189.864,22.784,100.0,3.365
+média/total,900,3/3 completos,56.682,62.26,17.642,0,229.549,27.546,95.222,3.513

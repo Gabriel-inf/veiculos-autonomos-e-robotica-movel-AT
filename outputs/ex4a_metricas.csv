@@ -1,0 +1,7 @@
+episodio,semente,steps,fim,fps_medio_pipeline,latencia_p95_ms,colisoes,distancia_m,v_media_kmh,pct_tempo_na_faixa,pct_na_faixa_fora_de_manobra,erro_lateral_m,ultrapassagens,frenagens_emergencia,paradas,pct_SEGUIR_FAIXA,pct_ULTRAPASSAR,pct_FREAR_EMERGENCIA,pct_PARADO
+1,5,500,steps completos,17.444,60.019,0,317.282,22.844,100.0,100.0,0.178,0,1,2,90.2,0.0,0.8,9.0
+2,6,500,steps completos,17.528,60.496,0,340.729,24.533,83.4,94.93,0.408,3,0,1,67.6,29.0,0.0,3.4
+3,7,500,steps completos,17.943,59.974,0,326.695,23.522,92.2,100.0,0.286,2,2,2,73.6,15.8,0.6,10.0
+4,8,500,steps completos,18.008,58.834,0,306.374,22.059,90.8,95.833,0.306,1,1,1,80.0,13.6,1.0,5.4
+5,9,500,steps completos,17.623,60.426,0,340.608,24.524,91.4,100.0,0.259,3,0,1,74.4,20.8,0.0,4.8
+média/total,-,2500,5/5 completos,17.706,60.136,0,326.338,23.496,91.56,98.153,0.287,9,4,7,77.16,15.84,0.48,6.52

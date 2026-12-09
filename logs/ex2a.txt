@@ -1,0 +1,16 @@
+# ex2a - executado em 2026-12-08 13:53:32
+LiDAR 2D simulado: 50 scans x 360 raios (VLP-16, anel 0°), σ = 0.05 m, alcance 100 m - 0.4 ms/scan de ray casting
+cenário: estacionamento subterrâneo 60 x 40 m, 116 segmentos; circuito de 119 m, 50 poses (2.40 m entre scans)
+
+Erro de drift acumulado (comparação com o ground truth do simulador)
+método                    | erro final (m) | drift (% da dist.) | erro final θ (°) | ATE RMSE (m) | erro máx (m) | RPE trans. (cm/par) | RPE rot. (°/par) | ms/par | iterações
+--------------------------+----------------+--------------------+------------------+--------------+--------------+---------------------+------------------+--------+----------
+ICP ponto-a-linha (numpy) |          0.162 |               0.14 |             0.13 |        0.110 |        0.162 |                0.90 |            0.035 |    4.1 |      16.5
+ICP ponto-a-ponto (numpy) |          1.345 |               1.14 |             2.60 |        0.532 |        1.345 |                1.62 |            0.121 |    4.9 |      21.1
+open3d ponto-a-plano      |          0.235 |               0.20 |             0.29 |        0.132 |        0.235 |                0.91 |            0.045 |    1.8 |       nan
+open3d ponto-a-ponto      |          5.593 |               4.76 |            51.01 |       17.348 |       27.494 |               42.23 |            4.790 |    2.8 |       nan
+
+ICP ponto-a-linha (usado como odometria no Ex. 2B): distância percorrida 117.5 m, erro de posição no último scan 0.162 m (0.14 %), erro de orientação 0.13°
+erro de posição a cada 10 scans (m): scan 0: 0.000, scan 10: 0.089, scan 20: 0.110, scan 30: 0.125, scan 40: 0.129, scan 49: 0.162
+
+figuras: outputs/ex2a_mapa_icp.png, outputs/ex2a_registro_par.png, outputs/ex2a_drift.png | dados: outputs/ex2a_scans.npz

@@ -1,0 +1,17 @@
+# AT DR4 - Python 3.11 (o MetaDrive 0.4.x não publica wheels para Python 3.12+)
+# torch em CPU (mesma configuração nas duas máquinas): instale ANTES com
+#   uv pip install torch==2.15.0 torchvision==0.29.2 --index-url https://download.pytorch.org/whl/cpu
+metadrive-simulator==0.4.3      # Ex. 1B e 4A (traz panda3d 1.10.13)
+highway-env==1.12.2             # Ex. 1A, 3A, 3B
+gymnasium==1.4.0
+stable-baselines3==2.9.2        # Ex. 3A, 3B (PPO, DQN, EvalCallback)
+ultralytics==8.4.231            # YOLOv8n (Ex. 1B, 4A)
+open3d==0.20.0                  # Ex. 2A (conferência do ICP)
+opencv-python==5.1.0.95
+numpy==2.4.6
+scipy==1.17.1
+matplotlib==3.11.2
+pandas==3.1.2
+nbformat
+nbconvert
+ipykernel                       # executar/abrir o ex1b.ipynb
