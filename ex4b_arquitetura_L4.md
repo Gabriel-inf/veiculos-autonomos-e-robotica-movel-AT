@@ -1,6 +1,6 @@
 # Ex. 4B — Arquitetura de um veículo autônomo SAE Nível 4 para operação em campus universitário
 
-**Autor:** Gabriel Cruz — DR4 Sistemas Robóticos (AT)
+**Autor:** Gabriel Cruz — Veículos Autônomos e Robótica Móvel (DR4, AT)
 
 **Domínio de operação (ODD).** Este documento propõe a arquitetura de um veículo autônomo SAE L4, como um micro-ônibus elétrico de 8 a 12 lugares ou um carro de serviço. O veículo opera sem motorista apenas dentro de um campus universitário georreferenciado (*geofence*):
 
