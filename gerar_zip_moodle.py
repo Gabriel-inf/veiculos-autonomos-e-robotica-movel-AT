@@ -1,4 +1,6 @@
-"""Gera gabriel_cruz_DR4_AT.ZIP (entrega no Moodle, limite de 20 MB) a partir desta pasta.
+"""Gera ../gabriel_cruz_DR4_AT.ZIP (entrega no Moodle, limite de 20 MB) a partir desta pasta.
+
+O ZIP fica na pasta-mãe (ao lado de at/), não dentro do repositório.
 
 O repositório guarda a versão completa (vídeos e JPGs na qualidade original, todos os modelos). Para caber
 nos 20 MB, o ZIP leva:
@@ -18,7 +20,7 @@ import zipfile
 import cv2
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-DESTINO = os.path.join(ROOT, "gabriel_cruz_DR4_AT.ZIP")
+DESTINO = os.path.join(os.path.dirname(ROOT), "gabriel_cruz_DR4_AT.ZIP")
 TOPO = "gabriel_cruz_DR4_AT"
 LIMITE_MB = 20.0
 FORA_DIRS = {".git", "__pycache__", ".ipynb_checkpoints"}
@@ -55,7 +57,8 @@ def main():
         raise SystemExit("gst-launch-1.0 não encontrado (instale o GStreamer com x264enc)")
     tmp = tempfile.mkdtemp(prefix="zip_moodle_")
     try:
-        with zipfile.ZipFile(DESTINO, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+        parcial = os.path.join(tmp, "parcial.zip")  # só substitui o ZIP anterior quando o novo está pronto
+        with zipfile.ZipFile(parcial, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
             for raiz, dirs, arqs in os.walk(ROOT):
                 dirs[:] = sorted(d for d in dirs if d not in FORA_DIRS)
                 for a in sorted(arqs):
@@ -79,9 +82,10 @@ def main():
                             z.write(p, arc)
                     else:
                         z.write(p, arc)
-        with zipfile.ZipFile(DESTINO) as z:
+        with zipfile.ZipFile(parcial) as z:
             assert z.testzip() is None
             n = len(z.namelist())
+        shutil.move(parcial, DESTINO)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     mb = os.path.getsize(DESTINO) / 1e6
