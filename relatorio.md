@@ -1,4 +1,4 @@
-# AT – DR4 Sistemas Robóticos: níveis SAE, agente modular, SLAM, RL × BC e arquitetura L4
+# AT – Veículos Autônomos e Robótica Móvel (DR4): níveis SAE, agente modular, SLAM, RL × BC e arquitetura L4
 
 Autor: Gabriel Cruz. Todos os números deste relatório foram copiados dos logs em `logs/` e dos CSV/JSON em `outputs/`. Cada script grava em `logs/<script>.txt` tudo o que imprime no terminal (classe `Tee` de `common.py`), e esses arquivos são as evidências de terminal.
 
