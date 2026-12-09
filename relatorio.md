@@ -403,10 +403,14 @@ Os números ficaram iguais aos do 1B, o que mostra que o custo dos pedestres ext
 - Nas outras 4, o carro não chegou a parar (velocidade mínima de 9–20 km/h nessa janela), e não houve atropelamento.
 - O pedestre no acostamento foi detectado em 4 dos 5 episódios (caixa verde no vídeo). Por estar fora do corredor do ego, ele não entra no critério de frenagem.
 
-**Situações que o vídeo mostra:**
+**O que o vídeo de tela mostra** (`outputs/ex4a_tela_ep1.mp4`, só o episódio 1, que não teve ultrapassagem):
 
-- parada atrás da fila com o pedestre cruzando à frente (ep. 1, t ≈ 17 s);
-- frenagem de emergência por TTC < 2 s seguida de PARADO e retomada automática quando o líder sai (ep. 1, t = 40,7–42,9 s);
+- parada atrás da fila com o pedestre cruzando à frente (t ≈ 17 s);
+- o pedestre no acostamento detectado (caixa verde) sem o carro frear (a partir de t ≈ 23 s);
+- frenagem de emergência por TTC < 2 s seguida de PARADO e retomada automática quando o líder sai (t = 40,7–42,9 s).
+
+**Nos outros episódios** (sem vídeo; registrados em `logs/ex4a.txt`, no Gantt abaixo e em `outputs/ex4a_steps.csv`):
+
 - ultrapassagens e retornos (ep. 2, 3 e 5);
 - no ep. 2, um **retorno abortado** porque um carro emparelhou na faixa-alvo (t = 36,1 s), refeito 1,8 s depois.
 
